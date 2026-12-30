@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { runAllProofBenchTests, type ProofBenchResult } from "@/lib/firewall";
 
@@ -76,34 +76,6 @@ const RULE_CHECKS = [
   "Dimension sum = 100",
 ];
 
-const QUOTES = [
-  {
-    text: "“Generic AI invents deadlines, budgets, and auth specs from thin air. Quira refuses to guess — every confirmed line slices straight back to the client’s exact characters.”",
-    who: "Stage 3 Proof Firewall",
-    role: "Deterministic TS · Zero Silent Assumptions",
-    av: "S3",
-  },
-  {
-    text: "“One contradicting line — launch Friday while promising final copy next week — stops kickoff cold with a −15 pt penalty instead of slipping into sprint two.”",
-    who: "Adversarial Skeptic Agent",
-    role: "Preset 02 · Verbatim Pair Verification",
-    av: "S2",
-  },
-  {
-    text: "“Client emails and phone numbers are masked locally in browser memory before any model sees a byte, then restored strictly on your screen.”",
-    who: "Local PII Shield",
-    role: "Zero Raw Leaks · Client-Side Vault",
-    av: "PS",
-  },
-];
-
-const GUARANTEES = [
-  { title: "0% Invention", sub: "Unstated facts lock as TBC" },
-  { title: "Local PII Shield", sub: "Redacted before model egress" },
-  { title: "Dual-Agent Audit", sub: "Miner + Skeptic + TS Firewall" },
-  { title: "Deterministic TS", sub: "68 unit tests · <15 ms proof" },
-];
-
 const DEFAULT_TRACES: Array<[string, string, string]> = [
   ["Verbatim claims — 100% anchored", "Stage 3 · 3-tier verification gate", "src/lib/firewall/verifier.ts"],
   ["Caught deterministically — 98 / 100", "118 EN + Hinglish terms · 15 trap groups", "src/data/vagueness-lexicon.json"],
@@ -131,8 +103,6 @@ export function ProofDarkScene() {
   const bracketRef = useRef<HTMLDivElement | null>(null);
   const bracketIRef = useRef<HTMLElement | null>(null);
   const bracketSpanRef = useRef<HTMLSpanElement | null>(null);
-  const quotesBoxRef = useRef<HTMLDivElement | null>(null);
-  const quoteTrackRef = useRef<HTMLDivElement | null>(null);
   const aimRef = useRef<HTMLDivElement | null>(null);
   const tagRef = useRef<HTMLDivElement | null>(null);
   const tagBRef = useRef<HTMLElement | null>(null);
@@ -141,13 +111,8 @@ export function ProofDarkScene() {
   const [openFigs, setOpenFigs] = useState<[boolean, boolean, boolean]>([false, false, false]);
   const [traceLines, setTraceLines] = useState<Array<[string, string, string]>>(DEFAULT_TRACES);
   const [pickedKey, setPickedKey] = useState<string | null>(null);
-  const [quoteIdx, setQuoteIdx] = useState(0);
-  const [quoteAutoLocked, setQuoteAutoLocked] = useState(false);
   const [proofResults, setProofResults] = useState<ProofBenchResult[] | null>(null);
   const [mobileProofOpen, setMobileProofOpen] = useState(false);
-
-  const quoteWords = useMemo(() => QUOTES.map((q) => q.text.split(" ")), []);
-  const quoteWordRefs = useRef<Array<Array<HTMLSpanElement | null>>>([[], [], []]);
 
   const handleRunProof = () => {
     const res = runAllProofBenchTests();
@@ -177,11 +142,10 @@ export function ProofDarkScene() {
     const br = bracketRef.current;
     const brI = bracketIRef.current;
     const brS = bracketSpanRef.current;
-    const qBox = quotesBoxRef.current;
-    if (!outer || !wrap || !intro || !tLine || !tDot || !br || !brI || !brS || !qBox) return;
+    if (!outer || !wrap || !intro || !tLine || !tDot || !br || !brI || !brS) return;
 
     let scale = 1;
-    const BASE_H = 2340;
+    const BASE_H = 1620;
 
     const placeBracket = () => {
       const d3 = dayRefs.current[3];
@@ -207,7 +171,7 @@ export function ProofDarkScene() {
     let lastKey = "";
     let rafId = 0;
 
-    const NODE_Y = [480, 860, 1220, 2000];
+    const NODE_Y = [480, 860, 1220];
 
     const hideTag = () => {
       tagRef.current?.classList.remove("is-on");
@@ -225,11 +189,11 @@ export function ProofDarkScene() {
       const rect = wrap.getBoundingClientRect();
       const reach = (vh * 0.66 - rect.top) / scale;
       const prog = (y: number, len = 320) => clamp((reach - y) / len);
-      // Vertical center comet thread + head dot (terminates neatly at the 4-card guarantee node y=2000)
-      const clampedReach = clamp(reach, 0, 2000);
+      // Vertical center comet thread + head dot
+      const clampedReach = clamp(reach, 0, 1520);
       tLine.style.height = `${clampedReach.toFixed(1)}px`;
       tDot.style.top = `${clampedReach.toFixed(1)}px`;
-      tDot.style.opacity = reach > 4 && reach < 2000 ? "1" : "0";
+      tDot.style.opacity = reach > 4 && reach < 1520 ? "1" : "0";
 
       // Header reveal
       intro.classList.toggle("lead-in", reach > 100);
@@ -276,18 +240,6 @@ export function ProofDarkScene() {
         hourRefs.current[barIdx]?.classList.toggle("back", orderIdx < k3);
       });
 
-      // Wide quote fade-in & word-by-word illumination
-      const quoteFade = prog(1400, 200);
-      qBox.style.opacity = quoteFade.toFixed(3);
-      const pq = prog(1560, 280);
-      if (!quoteAutoLocked) {
-        const words = quoteWordRefs.current[quoteIdx] ?? [];
-        const litCount = Math.round(words.length * pq);
-        words.forEach((el, j) => {
-          el?.classList.toggle("on", j < litCount || pq >= 0.99);
-        });
-      }
-
       const key = `${gone}|${k2}|${k3}`;
       if (key !== lastKey) {
         lastKey = key;
@@ -320,18 +272,7 @@ export function ProofDarkScene() {
       window.removeEventListener("scroll", hideTag);
       window.removeEventListener("resize", applyScale);
     };
-  }, [quoteIdx, quoteAutoLocked]);
-
-  // Quote carousel slide transition
-  useEffect(() => {
-    const track = quoteTrackRef.current;
-    if (!track) return;
-    track.style.transform = `translateX(${-quoteIdx * (1312 + 96)}px)`;
-    if (quoteAutoLocked) {
-      const words = quoteWordRefs.current[quoteIdx] ?? [];
-      words.forEach((el) => el?.classList.add("on"));
-    }
-  }, [quoteIdx, quoteAutoLocked]);
+  }, []);
 
   const toggleFig = (idx: number) => {
     setOpenFigs((prev) => {
@@ -426,19 +367,13 @@ export function ProofDarkScene() {
     });
   };
 
-  const stepQuote = (delta: number) => {
-    setQuoteAutoLocked(true);
-    setQuoteIdx((prev) => (prev + delta + QUOTES.length) % QUOTES.length);
-  };
-
   return (
     <section id="proof" data-dark-band="true" className="pf-section dark">
       {/* Desktop: Exact SumsLab 1440px Scroll-Threaded Dark Canvas */}
       <div ref={outerRef} className="pf-outer hidden md:flex">
         <div ref={wrapRef} className="pf-wrap">
-          {/* Continuous center vertical #FF3D00 thread & quote knockout mask */}
+          {/* Continuous center vertical #FF3D00 thread */}
           <div ref={threadLineRef} className="pf-thread-line" aria-hidden="true" />
-          <div className="pf-thread-mask" aria-hidden="true" />
           <div ref={threadDotRef} className="pf-thread-dot" aria-hidden="true" />
 
           {/* Header (pf-intro) */}
@@ -486,7 +421,7 @@ export function ProofDarkScene() {
           </div>
 
           {/* 3 Center Thread Nodes + Horizontal Hover Links */}
-          {[480, 860, 1220, 2000].map((y, idx) => (
+          {[480, 860, 1220].map((y, idx) => (
             <div
               key={y}
               ref={(el) => {
@@ -825,92 +760,6 @@ export function ProofDarkScene() {
             )}
           </div>
 
-          {/* ============ ROW 4: Scroll-Lit Word-by-Word Quote Carousel ============ */}
-          <div ref={quotesBoxRef} className="pf-quotes">
-            <div ref={quoteTrackRef} className="pf-track">
-              {QUOTES.map((q, qi) => (
-                <figure
-                  key={q.who}
-                  className={`pf-quote${qi === quoteIdx ? " on" : ""}`}
-                >
-                  <blockquote>
-                    {quoteWords[qi]!.map((word, wi) => (
-                      <span key={`${qi}-${wi}`}>
-                        <span
-                          ref={(el) => {
-                            if (!quoteWordRefs.current[qi]) quoteWordRefs.current[qi] = [];
-                            quoteWordRefs.current[qi]![wi] = el;
-                          }}
-                          className="w"
-                        >
-                          {word}
-                        </span>{" "}
-                      </span>
-                    ))}
-                  </blockquote>
-                  <figcaption>
-                    <div className="pf-av">{q.av}</div>
-                    <div>
-                      <div className="pf-who">{q.who}</div>
-                      <span className="pf-role">{q.role}</span>
-                    </div>
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-            <div className="pf-ctl">
-              <span className="mr-3 font-mono text-[12px] uppercase tracking-[0.04em] text-[var(--dark-2)]">
-                0{quoteIdx + 1} / 0{QUOTES.length}
-              </span>
-              <button
-                type="button"
-                className="pf-ctl-btn"
-                aria-label="Previous statement"
-                onClick={() => stepQuote(-1)}
-              >
-                ←
-              </button>
-              <button
-                type="button"
-                className="pf-ctl-btn"
-                aria-label="Next statement"
-                onClick={() => stepQuote(1)}
-              >
-                →
-              </button>
-            </div>
-          </div>
-
-          {/* ============ ROW 5: 4 Dark .tick Guarantee Cards + Team ============ */}
-          {GUARANTEES.map((g, idx) => (
-            <div
-              key={g.title}
-              ref={(el) => {
-                rvRefs.current[6 + idx] = el;
-              }}
-              data-y="2000"
-              className="tu-fact tick pf-rv"
-              style={{
-                left: `${64 + idx * 334}px`,
-                top: "2000px",
-                ["--i" as string]: idx,
-              }}
-            >
-              <h3>{g.title}</h3>
-              <span>{g.sub}</span>
-            </div>
-          ))}
-
-          <div
-            className="absolute flex items-center justify-between border-t border-[var(--dark-line)] pt-5 font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--dark-2)]"
-            style={{ left: "64px", top: "2216px", width: "1312px" }}
-          >
-            <span>
-              Built by <strong className="text-[var(--dark-ink)]">Team Knight Rebels</strong> · DSATM
-            </span>
-            <span>Priyesh Raj (Backend · Frontend · Docs) · Shyam Swaroop N (UI-UX · Research)</span>
-          </div>
-
           {/* Dynamic hover aim brackets */}
           <div ref={aimRef} className="pf-aim">
             <i />
@@ -999,16 +848,6 @@ export function ProofDarkScene() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 pt-2">
-            {GUARANTEES.map((g) => (
-              <div key={g.title} className="tick p-4">
-                <div className="font-[family-name:var(--font-display)] text-[22px]">{g.title}</div>
-                <div className="mt-1 font-mono text-[10px] uppercase text-[var(--dark-2)]">
-                  {g.sub}
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
     </section>
