@@ -23,6 +23,7 @@ interface MastheadProps {
   hasActiveSession: boolean;
   savedCount: number;
   onNavigateSection: (sectionId: LandingSectionId) => void;
+  onOpenCompiler: () => void;
   onGoWorkbench: () => void;
   onOpenSessions: () => void;
   onPrivacyWipe: () => void;
@@ -39,15 +40,32 @@ export function Masthead({
   hasActiveSession,
   savedCount,
   onNavigateSection,
+  onOpenCompiler,
   onGoWorkbench,
   onOpenSessions,
   onPrivacyWipe,
 }: MastheadProps) {
   const [activeSection, setActiveSection] = useState<LandingSectionId>("hero");
   const [isOverDark, setIsOverDark] = useState(false);
+  const [isAccHidden, setIsAccHidden] = useState(false);
 
   useEffect(() => {
+    const onAccEvent = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      setIsAccHidden(Boolean(detail && view === "intake"));
+    };
+
     const onScroll = () => {
+      // Hide seamlessly in orange accent mode when #access (.fin2) floods the viewport
+      const compilerEl = document.getElementById("compiler");
+      const accByScroll = Boolean(
+        compilerEl &&
+          view === "intake" &&
+          compilerEl.getBoundingClientRect().top <= (window.innerHeight || 900) * 0.68
+      );
+      const accEl = document.querySelector<HTMLElement>("[data-acc-active='true']");
+      setIsAccHidden(Boolean((accByScroll || accEl) && view === "intake"));
+
       // Check dark band intersection directly beneath header center (y = 28px)
       const darkBands = Array.from(
         document.querySelectorAll<HTMLElement>("[data-dark-band]")
@@ -74,9 +92,11 @@ export function Masthead({
     };
 
     onScroll();
+    window.addEventListener("qb-acc-active", onAccEvent);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     return () => {
+      window.removeEventListener("qb-acc-active", onAccEvent);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
@@ -85,7 +105,7 @@ export function Masthead({
   return (
     <header
       className={`qb-nav fixed left-0 right-0 top-0 z-50 h-14 w-full border-b ${
-        isOverDark ? "is-dark" : ""
+        isAccHidden ? "is-acc is-hidden" : isOverDark ? "is-dark" : ""
       }`}
     >
       <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-5 lg:px-16">
@@ -162,10 +182,10 @@ export function Masthead({
             type="button"
             onClick={
               view === "workbench"
-                ? () => onNavigateSection("compiler")
+                ? onOpenCompiler
                 : hasActiveSession
                   ? onGoWorkbench
-                  : () => onNavigateSection("compiler")
+                  : onOpenCompiler
             }
             className="nav-cta inline-flex items-center gap-1.5 font-sans text-[13px] font-semibold text-[var(--acc)] transition-colors hover:opacity-80 lg:text-[14px]"
           >

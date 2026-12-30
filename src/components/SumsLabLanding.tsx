@@ -1,13 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  Eye,
-  ShieldCheck,
-  ShieldOff,
-} from "lucide-react";
-import { JUDGE_PRESETS } from "@/data/presets";
 import type { EngineMode, PipelineStageState } from "@/hooks/useBriefWorkbench";
 import { HeroCubesCanvas } from "@/components/three/HeroCubesCanvas";
 import { ExplodedDimensionsScene } from "@/components/ExplodedDimensionsScene";
@@ -15,6 +8,8 @@ import { PipelineStepperScene } from "@/components/PipelineStepperScene";
 import { AskGraphScene } from "@/components/AskGraphScene";
 import { ArchMembraneScene } from "@/components/ArchMembraneScene";
 import { ProofDarkScene } from "@/components/ProofDarkScene";
+import { FinaleAccessScene } from "@/components/FinaleAccessScene";
+import { CompilerStudioModal } from "@/components/CompilerStudioModal";
 
 const SCRAMBLE_CHARS = "=÷×~:-+/<>";
 
@@ -79,6 +74,10 @@ interface SumsLabLandingProps {
   onAnalyze: (overrideText?: string, overrideEngine?: EngineMode) => void;
   onLoadPreset: (presetId: string) => void;
   onOpenPayload: () => void;
+  isCompilerOpen: boolean;
+  onOpenCompiler: () => void;
+  onCloseCompiler: () => void;
+  onNavigateSection: (id: "hero" | "dimensions" | "pipeline" | "proof" | "compiler") => void;
 }
 
 export function SumsLabLanding({
@@ -96,6 +95,10 @@ export function SumsLabLanding({
   onAnalyze,
   onLoadPreset,
   onOpenPayload,
+  isCompilerOpen,
+  onOpenCompiler,
+  onCloseCompiler,
+  onNavigateSection,
 }: SumsLabLandingProps) {
   // Scroll progress tracking for 3D morphs, manifesto illumination, 3D-to-flat trace, and stepper
   const heroRef = useRef<HTMLElement | null>(null);
@@ -135,7 +138,7 @@ export function SumsLabLanding({
   }, []);
 
   const scrollToCompiler = () => {
-    document.getElementById("compiler")?.scrollIntoView({ behavior: "smooth" });
+    onOpenCompiler();
   };
 
   const manifestWords = [
@@ -299,284 +302,34 @@ export function SumsLabLanding({
       <ProofDarkScene />
 
       {/* ============================================================
-          SECTION 8: #compiler — Live Brief Compiler Studio & 5 Presets
+          SECTION 8: #compiler (.fin2) — Verbatim SumsLab Full-Screen #FF3D00 Finale
           ============================================================ */}
-      <section
-        id="compiler"
-        className="mx-auto max-w-[1440px] px-6 py-24 lg:px-16"
-      >
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
-              06 / Live Brief Compiler
-            </div>
-            <h2 className="mt-2 font-[family-name:var(--font-display)] text-[38px] font-normal leading-none tracking-[-0.02em] sm:text-[54px]">
-              Run it on your request<span className="text-[var(--acc)]">.</span>
-            </h2>
-          </div>
-          <p className="lead-bar max-w-[360px] text-[13px] leading-relaxed text-[var(--ink-2)]">
-            Paste any WhatsApp export, email, or vague message — or click one of the 5 stress-test
-            presets below.
-          </p>
-        </div>
+      <FinaleAccessScene
+        rawInput={rawInput}
+        onChangeInput={onChangeInput}
+        onOpenCompiler={onOpenCompiler}
+        onNavigateSection={onNavigateSection}
+      />
 
-        {/* Elevated SumsLab .tick Live Compiler Window */}
-        <div className="tick bg-[var(--paper)]">
-          <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-2 sm:px-5">
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.05em]">
-              <span className="font-semibold text-[var(--ink)]">Compiler</span>
-              <span className="text-[var(--ink-3)]">/</span>
-              <span className="text-[var(--ink-2)]">Raw Request Intake</span>
-              <span className="text-[var(--ink-3)]">/</span>
-              <span className="text-[var(--acc)]">
-                {engineMode === "local" ? "Local TS Engine" : "Gemini + TS Firewall"}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-              <span className="num text-[var(--ink-2)]">
-                <strong className="text-[var(--ink)]">{livePreview.words}</strong> words
-              </span>
-              <span className="text-[var(--ink-3)]">·</span>
-              <span className="num text-[var(--ink-2)]">
-                <strong className={livePreview.vaguenessCount > 0 ? "text-[var(--acc)]" : "text-[var(--ink)]"}>
-                  {livePreview.vaguenessCount}
-                </strong>{" "}
-                vague
-              </span>
-              <span className="text-[var(--ink-3)]">·</span>
-              <span className="num text-[var(--ink-2)]">
-                <strong className={livePreview.trapCount > 0 ? "text-[var(--warn)]" : "text-[var(--ink)]"}>
-                  {livePreview.trapCount}
-                </strong>{" "}
-                traps
-              </span>
-              <span className="text-[var(--ink-3)]">·</span>
-              <span className="num text-[var(--ink-2)]">
-                <strong className={livePreview.pii.totalMasked > 0 ? "text-[var(--ok)]" : "text-[var(--ink)]"}>
-                  {livePreview.pii.totalMasked}
-                </strong>{" "}
-                PII
-              </span>
-            </div>
-          </div>
-
-          <div className="dot-grid relative p-4 sm:p-6">
-            <label htmlFor="quira-raw-input" className="sr-only">
-              Paste raw client project request
-            </label>
-            <textarea
-              id="quira-raw-input"
-              value={rawInput}
-              onChange={(e) => {
-                onChangeInput(e.target.value);
-                if (streamError) onDismissError();
-              }}
-              placeholder="Paste a vague client email, WhatsApp chat export, or raw message..."
-              rows={6}
-              className="w-full resize-y border border-[var(--line)] bg-[var(--paper-pure)] p-4 font-mono text-[13px] leading-[1.65] text-[var(--ink)] outline-none transition-colors placeholder:text-[var(--ink-off)] focus:border-[var(--acc)] sm:p-5 sm:text-[14px]"
-            />
-
-            {livePreview.normalized.wasTruncated && (
-              <div className="mt-2.5 flex items-center gap-2 border border-[var(--warn)] bg-[var(--warn-bg)] px-3 py-2 font-mono text-[11px] text-[var(--warn)]">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  Input exceeds 15,000 chars ({livePreview.normalized.originalLength}) — first
-                  15,000 chars analyzed cleanly.
-                </span>
-              </div>
-            )}
-
-            {streamError && (
-              <div
-                role="alert"
-                className="mt-2.5 flex items-center justify-between gap-3 border border-[var(--err)] bg-[var(--err-bg)] px-3.5 py-2.5 font-mono text-[12px] text-[var(--err)]"
-              >
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span>{streamError}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={onDismissError}
-                  className="font-mono text-[11px] uppercase underline"
-                >
-                  Dismiss
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] bg-[var(--paper)] px-4 py-3.5 sm:px-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onTogglePiiShield}
-                className={`btn--ghost ${
-                  piiShieldEnabled
-                    ? "border-[var(--ok)] text-[var(--ok)]"
-                    : "border-[var(--warn)] text-[var(--warn)]"
-                }`}
-              >
-                {piiShieldEnabled ? (
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                ) : (
-                  <ShieldOff className="h-3.5 w-3.5" />
-                )}
-                <span>[ PII SHIELD: {piiShieldEnabled ? "ON" : "OFF"} ]</span>
-              </button>
-
-              <button type="button" onClick={onOpenPayload} className="btn--ghost">
-                <Eye className="h-3.5 w-3.5" />
-                <span>[ INSPECT PAYLOAD ]</span>
-              </button>
-
-              <div className="inline-flex border border-[var(--line)]">
-                <button
-                  type="button"
-                  onClick={() => onChangeEngineMode("auto")}
-                  className={`h-9 px-3 font-mono text-[11px] uppercase tracking-[0.04em] transition-colors ${
-                    engineMode === "auto"
-                      ? "bg-[var(--ink)] text-[var(--paper)]"
-                      : "bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  Gemini Auto
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeEngineMode("local")}
-                  className={`h-9 border-l border-[var(--line)] px-3 font-mono text-[11px] uppercase tracking-[0.04em] transition-colors ${
-                    engineMode === "local"
-                      ? "bg-[var(--ink)] text-[var(--paper)]"
-                      : "bg-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  Local (0 Quota)
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onAnalyze()}
-              disabled={isStreaming}
-              className="btn btn--acc w-full sm:w-auto"
-            >
-              <span>{isStreaming ? "Running 4-stage pipeline…" : "Compile Verified Brief"}</span>
-              <span className="arr" aria-hidden="true">→</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Live 4-Stage SSE Pipeline Stepper */}
-        <div className="mt-8 grid grid-cols-1 gap-4 border-t border-[var(--line)] pt-6 sm:grid-cols-2 lg:grid-cols-4">
-          {pipelineStages.map((stage) => {
-            const active = stage.status === "running";
-            const done = stage.status === "done";
-            const fallback = stage.status === "fallback";
-            return (
-              <div key={stage.id} className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center font-mono text-[9px] font-semibold ${
-                      active
-                        ? "bg-[var(--acc)] text-white"
-                        : done
-                          ? "bg-[var(--ink)] text-[var(--paper)]"
-                          : fallback
-                            ? "border border-[var(--acc)] text-[var(--acc)]"
-                            : "border border-[var(--ink-3)] text-[var(--ink-off)]"
-                    }`}
-                  >
-                    {stage.index}
-                  </span>
-                  <span className="font-[family-name:var(--font-display)] text-[13px] font-medium">
-                    {stage.label}
-                  </span>
-                  {stage.durationMs !== undefined && (
-                    <span className="num ml-auto font-mono text-[10px] text-[var(--ink-2)]">
-                      {stage.durationMs}ms
-                    </span>
-                  )}
-                </div>
-                <p className="pl-6 font-mono text-[10px] text-[var(--ink-2)]">{stage.detail}</p>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* 5 Judge Stress-Test Presets */}
-        <div className="mt-14">
-          <div className="mb-4 font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
-            Five Honest Stress-Test Presets
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {JUDGE_PRESETS.map((preset) => {
-              const isLoaded = rawInput.trim() === preset.text.trim();
-              return (
-                <article
-                  key={preset.id}
-                  className={`tick flex flex-col justify-between bg-[var(--paper)] p-4 ${
-                    isLoaded ? "tick-acc tr-hl" : ""
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between border-b border-[var(--line)] pb-2 font-mono text-[10px] uppercase tracking-[0.06em]">
-                      <span className="text-[var(--ink-2)]">{preset.tag}</span>
-                      <span className="num font-semibold text-[var(--acc)]">{preset.index}</span>
-                    </div>
-                    <h3 className="mt-3 font-[family-name:var(--font-display)] text-[16px] font-medium text-[var(--ink)]">
-                      {preset.title}
-                    </h3>
-                    <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--ink-2)]">
-                      {preset.subtitle}
-                    </p>
-                  </div>
-
-                  <div className="mt-4 flex items-center gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => onLoadPreset(preset.id)}
-                      className="btn--ghost flex-1 justify-center"
-                    >
-                      [ LOAD ]
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isStreaming}
-                      onClick={() => onAnalyze(preset.text)}
-                      className="h-9 flex-1 border border-[var(--ink)] bg-[var(--ink)] font-mono text-[11px] uppercase text-[var(--paper)] transition-colors hover:border-[var(--acc)] hover:bg-[var(--acc)] hover:text-white disabled:opacity-40"
-                    >
-                      RUN →
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Dark #272625 SumsLab Footer */}
-      <footer
-        data-dark-band="true"
-        className="dark border-t border-[var(--dark-line)] bg-[var(--dark)] text-[var(--dark-ink)]"
-      >
-        <div className="mx-auto flex min-h-24 max-w-[1440px] flex-wrap items-center justify-between gap-4 px-6 py-6 lg:px-16">
-          <div className="flex items-center gap-6">
-            <span className="font-[family-name:var(--font-display)] text-[14px] font-semibold tracking-[0.06em]">
-              QUIRA <span className="font-normal text-[var(--dark-2)]">|</span> BRIEF
-            </span>
-            <span className="font-mono text-[11px] text-[var(--dark-2)]">
-              Team Knight Rebels · Priyesh Raj &amp; Shyam Swaroop N
-            </span>
-          </div>
-          <div className="font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--dark-2)]">
-            Local-first IndexedDB · Zero mandatory login · Round 2 Build
-          </div>
-        </div>
-      </footer>
+      {/* Full Live Brief Compiler Studio Modal (preserves 100% of Round 2 features) */}
+      <CompilerStudioModal
+        open={isCompilerOpen}
+        onClose={onCloseCompiler}
+        rawInput={rawInput}
+        onChangeInput={onChangeInput}
+        piiShieldEnabled={piiShieldEnabled}
+        onTogglePiiShield={onTogglePiiShield}
+        engineMode={engineMode}
+        onChangeEngineMode={onChangeEngineMode}
+        livePreview={livePreview}
+        isStreaming={isStreaming}
+        pipelineStages={pipelineStages}
+        streamError={streamError}
+        onDismissError={onDismissError}
+        onAnalyze={onAnalyze}
+        onLoadPreset={onLoadPreset}
+        onOpenPayload={onOpenPayload}
+      />
     </div>
   );
 }

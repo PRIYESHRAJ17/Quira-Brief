@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useBriefWorkbench, type WorkbenchTab } from "@/hooks/useBriefWorkbench";
 import { formatBriefAsMarkdown, rehydrateText } from "@/lib/firewall";
 import { CurtainPreloader } from "@/components/CurtainPreloader";
@@ -23,6 +23,22 @@ import {
 
 export default function HomePage() {
   const wb = useBriefWorkbench();
+  const [isCompilerOpen, setIsCompilerOpen] = useState(false);
+
+  // Close the studio modal and reset scroll cleanly when entering the workbench
+  useEffect(() => {
+    if (wb.view === "workbench") {
+      setIsCompilerOpen(false);
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }, [wb.view]);
+
+  const handleOpenCompiler = useCallback(() => {
+    if (wb.view !== "intake") {
+      wb.returnToIntake();
+    }
+    setIsCompilerOpen(true);
+  }, [wb]);
 
   const handleNavigateSection = useCallback(
     (sectionId: LandingSectionId) => {
@@ -112,6 +128,7 @@ export default function HomePage() {
         hasActiveSession={Boolean(wb.activeSession)}
         savedCount={wb.savedSessions.length}
         onNavigateSection={handleNavigateSection}
+        onOpenCompiler={handleOpenCompiler}
         onGoWorkbench={() => {
           if (wb.activeSession) {
             wb.setView("workbench");
@@ -141,6 +158,10 @@ export default function HomePage() {
             onAnalyze={(text, eng) => void wb.analyzeCurrentInput(text, eng)}
             onLoadPreset={wb.loadPreset}
             onOpenPayload={() => wb.setIsPayloadModalOpen(true)}
+            isCompilerOpen={isCompilerOpen}
+            onOpenCompiler={() => setIsCompilerOpen(true)}
+            onCloseCompiler={() => setIsCompilerOpen(false)}
+            onNavigateSection={handleNavigateSection}
           />
         ) : (
           <div className="w-full pt-14">

@@ -189,11 +189,11 @@ export function ProofDarkScene() {
       const rect = wrap.getBoundingClientRect();
       const reach = (vh * 0.66 - rect.top) / scale;
       const prog = (y: number, len = 320) => clamp((reach - y) / len);
-      // Vertical center comet thread + head dot
-      const clampedReach = clamp(reach, 0, 1520);
+      // Vertical center comet thread + head dot extending cleanly into #access (#compiler)
+      const clampedReach = clamp(reach, 0, BASE_H);
       tLine.style.height = `${clampedReach.toFixed(1)}px`;
-      tDot.style.top = `${clampedReach.toFixed(1)}px`;
-      tDot.style.opacity = reach > 4 && reach < 1520 ? "1" : "0";
+      tDot.style.top = `${Math.min(BASE_H - 6, clampedReach).toFixed(1)}px`;
+      tDot.style.opacity = reach > 4 ? "1" : "0";
 
       // Header reveal
       intro.classList.toggle("lead-in", reach > 100);
