@@ -318,23 +318,33 @@ export function buildHeuristicDraft(
         : v.category === "aesthetic"
           ? "constraints"
           : "deliverables";
+    const promptLower = v.clarifyingPrompt.toLowerCase();
+    const isActionScopePrompt =
+      /\b(?:user actions|features|workflow|flows|pages|screens|must work)\b/.test(promptLower);
+    const isReferencePrompt =
+      /\b(?:reference|visual style|brand|moodboard|look)\b/.test(promptLower);
+
     questions.push({
       priority: v.severity === "high" ? "high" : "medium",
-      dim,
+      dim: isActionScopePrompt ? "features" : dim,
       question: v.clarifyingPrompt,
       whyItMatters: `Vague wording “${v.matchedText}” creates rework risk.`,
       optionA:
         v.category === "temporal"
           ? "In 1 week (reduced MVP)"
-          : v.category === "aesthetic"
+          : isReferencePrompt
             ? "Share 2 reference links"
-            : "3–4 exact pages/items",
+            : isActionScopePrompt
+              ? "Core happy-path v1"
+              : "3–4 exact pages/items",
       optionB:
         v.category === "temporal"
           ? "In 2–3 weeks (full v1)"
-          : v.category === "aesthetic"
+          : isReferencePrompt
             ? "Clean editorial default"
-            : "5–8 items (updated quote)",
+            : isActionScopePrompt
+              ? "Full custom workflow"
+              : "5–8 items (updated quote)",
       optionC: "Discuss on a 10-min call",
       evidenceQuote: v.matchedText,
     });

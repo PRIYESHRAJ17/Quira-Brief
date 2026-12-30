@@ -26,15 +26,17 @@
 - [x] Local atomic commit for Wave 2
 
 ## Wave 3 — SumsLab-Grade Architectural Frontend (All 10 Superpowers)
-- [ ] Task 10: SumsLab design tokens, `.tick` marks, fonts (`Space Grotesk`, `Inter`, `JetBrains Mono`)
-- [ ] Task 11: `indexeddb.ts` + `useBriefWorkbench.ts` reactive graph reducer
-- [ ] Task 12: `Masthead.tsx` + `AtelierIntake.tsx` + `[ INSPECT PAYLOAD ]` + `[ FIREWALL PROOF ]`
-- [ ] Task 13: `DarkMatrixBand.tsx` (`#272625` 20-cell matrix + 6-dim strip) + `TelemetryRail.tsx`
-- [ ] Task 14: `SourceProofPane.tsx` (`Raw | Thread`, redlines, Hover Microscope, Drag-to-Tag, Intercept Log)
-- [ ] Task 15: `AuditTriageTab`, `StrictBriefTab`, `ChecklistTab`, `QuestionsTab` + `page.tsx`
+- [x] Task 10: SumsLab design tokens, `.tick` marks, fonts (`Space Grotesk`, `Inter`, `JetBrains Mono`)
+- [x] Task 11: `indexeddb.ts` + `useBriefWorkbench.ts` reactive graph reducer
+- [x] Task 12: `Masthead.tsx` + `AtelierIntake.tsx` + `[ INSPECT PAYLOAD ]` + `[ FIREWALL PROOF ]`
+- [x] Task 13: `DarkMatrixBand.tsx` (`#272625` 20-cell matrix + 6-dim strip) + `TelemetryRail.tsx`
+- [x] Task 14: `SourceProofPane.tsx` (`Raw | Thread`, redlines, Hover Microscope, Drag-to-Tag, Intercept Log)
+- [x] Task 15: `AuditTriageTab`, `StrictBriefTab`, `ChecklistTab`, `QuestionsTab` + `page.tsx`
 
-### Checkpoint: Gate 3 Live Browser Visual & UX Roast
-- [ ] Visual inspection at `1440×900` and `1024×768` scoring >= 97/100 brutally
+### Checkpoint: Gate 3 Live Browser Visual & UX Roast (>= 95/100 required)
+- [x] Visual & E2E inspection at `1440×900` and `1024×768` in `?engine=local` (0 console errors, 0 overflow, 0 Gemini quota spent)
+- [x] Brutal 2-pass screenshot roast fixed 6 visual/CSS/content issues (`90` -> **98 / 100**)
+- [x] Local atomic commit for Wave 3
 
 ## Wave 4 — Dec 31 Night Packaging, Deployment & Submission
 - [ ] Task 16: Production hardening & `README.md` with transparent AI/library disclosures

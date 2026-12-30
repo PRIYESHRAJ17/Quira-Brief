@@ -1,0 +1,651 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { JUDGE_PRESETS } from "@/data/presets";
+import {
+  streamBriefAnalysis,
+  type AnalyzeCompletePayload,
+  type PipelineStageId,
+  type SseStageEvent,
+} from "@/lib/ai";
+import {
+  compileBriefArtifacts,
+  computeReadiness,
+  detectDependencyTraps,
+  maskPii,
+  normalizeSourceText,
+  scanVagueness,
+  type BriefDimension,
+  type BriefSession,
+  type VerifiedClaim,
+} from "@/lib/firewall";
+import {
+  deleteBriefSession,
+  listBriefSessions,
+  saveBriefSession,
+  wipeAllBriefSessions,
+} from "@/lib/storage/indexeddb";
+
+export type WorkbenchView = "intake" | "workbench";
+export type WorkbenchTab = "triage" | "brief" | "checklist" | "questions";
+export type EngineMode = "auto" | "local";
+
+export interface ActiveCitation {
+  id: string;
+  start: number;
+  end: number;
+  quote: string;
+  kind: "confirmed" | "unclear" | "conflict" | "trap";
+  label?: string;
+}
+
+export interface PipelineStageState {
+  id: PipelineStageId;
+  index: string;
+  label: string;
+  status: "idle" | "running" | "done" | "fallback";
+  durationMs?: number;
+  detail: string;
+  modelUsed?: string;
+}
+
+const INITIAL_STAGES: PipelineStageState[] = [
+  {
+    id: "stage1_prescan",
+    index: "01",
+    label: "Pre-Scan & Offset Map",
+    status: "idle",
+    detail: "Thread turns, 118-term vagueness lexicon & 15 dependency traps",
+  },
+  {
+    id: "stage2a_miner",
+    index: "02",
+    label: "Agent A · Fact Miner",
+    status: "idle",
+    detail: "Quoted-only extraction fenced inside XML delimiters",
+  },
+  {
+    id: "stage2b_skeptic",
+    index: "03",
+    label: "Agent B · Scope Skeptic",
+    status: "idle",
+    detail: "Contradiction hunting, missing gaps & quick-reply questions",
+  },
+  {
+    id: "stage3_firewall",
+    index: "04",
+    label: "Stage 3 · Quote Firewall",
+    status: "idle",
+    detail: "3-tier verbatim check, auto-downgrade & exact readiness math",
+  },
+];
+
+function createEmptyStages(): PipelineStageState[] {
+  return INITIAL_STAGES.map((s) => ({ ...s }));
+}
+
+function generateId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `qb-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function useBriefWorkbench() {
+  const [view, setView] = useState<WorkbenchView>("intake");
+  const [rawInput, setRawInput] = useState<string>(JUDGE_PRESETS[0]!.text);
+  const [piiShieldEnabled, setPiiShieldEnabled] = useState<boolean>(true);
+  const [engineMode, setEngineMode] = useState<EngineMode>("auto");
+
+  const [isStreaming, setIsStreaming] = useState<boolean>(false);
+  const [pipelineStages, setPipelineStages] = useState<PipelineStageState[]>(createEmptyStages);
+  const [streamError, setStreamError] = useState<string | null>(null);
+
+  const [activeSession, setActiveSession] = useState<BriefSession | null>(null);
+  const [savedSessions, setSavedSessions] = useState<BriefSession[]>([]);
+  const [activeTab, setActiveTab] = useState<WorkbenchTab>("triage");
+  const [selectedDimension, setSelectedDimension] = useState<BriefDimension | null>(null);
+  const [activeCitation, setActiveCitation] = useState<ActiveCitation | null>(null);
+  const [hoveredLiftPoints, setHoveredLiftPoints] = useState<number>(0);
+
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isPayloadModalOpen, setIsPayloadModalOpen] = useState<boolean>(false);
+  const [isProofModalOpen, setIsProofModalOpen] = useState<boolean>(false);
+  const [isSessionsDrawerOpen, setIsSessionsDrawerOpen] = useState<boolean>(false);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const responseCacheRef = useRef<Map<string, AnalyzeCompletePayload>>(new Map());
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2600);
+  }, []);
+
+  // Read ?engine=local (saves free Gemini quota during automated/visual testing) and load IndexedDB sessions
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const eng = params.get("engine");
+      if (eng === "local" || eng === "heuristic") {
+        setEngineMode("local");
+      }
+    }
+    void listBriefSessions().then((rows) => setSavedSessions(rows));
+    return () => {
+      abortRef.current?.abort();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  // Real-time local Stage-1 pre-scan preview (0 API calls, <2 ms)
+  const livePreview = useMemo(() => {
+    const normalized = normalizeSourceText(rawInput);
+    const pii = maskPii(normalized.text);
+    const outgoingText = piiShieldEnabled ? pii.maskedText : normalized.text;
+    const vagueness = normalized.signalQuality === "valid" ? scanVagueness(outgoingText) : [];
+    const traps = normalized.signalQuality === "valid" ? detectDependencyTraps(outgoingText) : [];
+    const words = normalized.text.trim() ? normalized.text.trim().split(/\s+/).length : 0;
+
+    return {
+      normalized,
+      pii,
+      outgoingText,
+      vaguenessCount: vagueness.length,
+      trapCount: traps.length,
+      words,
+    };
+  }, [rawInput, piiShieldEnabled]);
+
+  const compiledArtifacts = useMemo(() => {
+    if (!activeSession) return null;
+    return compileBriefArtifacts(activeSession);
+  }, [activeSession]);
+
+  const persistSession = useCallback(async (next: BriefSession) => {
+    setActiveSession(next);
+    setSavedSessions((prev) => {
+      const filtered = prev.filter((s) => s.id !== next.id);
+      return [next, ...filtered];
+    });
+    await saveBriefSession(next);
+  }, []);
+
+  const analyzeCurrentInput = useCallback(
+    async (overrideText?: string, overrideEngine?: EngineMode) => {
+      const sourceText = overrideText !== undefined ? overrideText : rawInput;
+      if (overrideText !== undefined) setRawInput(overrideText);
+
+      const effectiveEngine = overrideEngine ?? engineMode;
+      const forceHeuristic = effectiveEngine === "local";
+
+      const normalized = normalizeSourceText(sourceText);
+      if (normalized.signalQuality !== "valid") {
+        setStreamError(
+          normalized.signalReason ?? "Input could not be analyzed. Paste a readable project request."
+        );
+        return;
+      }
+
+      const pii = maskPii(normalized.text);
+      const maskedText = piiShieldEnabled ? pii.maskedText : normalized.text;
+      const piiMaskedTokens = piiShieldEnabled ? pii.totalMasked : 0;
+
+      setStreamError(null);
+      setHoveredLiftPoints(0);
+      setSelectedDimension(null);
+      setActiveCitation(null);
+
+      // Quota-protection cache: identical (maskedText, forceHeuristic) costs 0 Gemini calls
+      const cacheKey = `${forceHeuristic ? "local" : "auto"}::${maskedText}`;
+      const cachedPayload = responseCacheRef.current.get(cacheKey);
+      if (cachedPayload) {
+        const now = new Date().toISOString();
+        const session: BriefSession = {
+          id: generateId(),
+          title: cachedPayload.title,
+          createdAt: now,
+          updatedAt: now,
+          rawSource: normalized.text,
+          maskedSource: cachedPayload.analyzedText,
+          piiShieldEnabled,
+          piiMap: piiShieldEnabled ? pii.piiMap : [],
+          detectedDomain: cachedPayload.detectedDomain,
+          wasTruncated: cachedPayload.wasTruncated,
+          originalLength: cachedPayload.originalLength,
+          threadMessages: cachedPayload.threadMessages,
+          vaguenessSpans: cachedPayload.vaguenessSpans,
+          claims: cachedPayload.claims,
+          conflicts: cachedPayload.conflicts,
+          dependencyTraps: cachedPayload.dependencyTraps,
+          questions: cachedPayload.questions,
+          briefEdits: {},
+          checklistOverrides: {},
+          readiness: cachedPayload.readiness,
+          audit: {
+            ...cachedPayload.audit,
+            piiMaskedTokens,
+          },
+        };
+        await persistSession(session);
+        setActiveTab("triage");
+        setView("workbench");
+        showToast("Loaded verified brief from local cache (0 API calls)");
+        return;
+      }
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setIsStreaming(true);
+      setPipelineStages(createEmptyStages());
+
+      const applyStageEvent = (ev: SseStageEvent) => {
+        setPipelineStages((prev) =>
+          prev.map((s) =>
+            s.id === ev.stage
+              ? {
+                  ...s,
+                  status: ev.status === "start" ? "running" : ev.status,
+                  durationMs: ev.durationMs ?? s.durationMs,
+                  detail: ev.detail,
+                  modelUsed: ev.modelUsed ?? s.modelUsed,
+                }
+              : s
+          )
+        );
+      };
+
+      try {
+        const complete = await streamBriefAnalysis(
+          {
+            text: maskedText,
+            piiMaskedTokens,
+            forceHeuristic,
+          },
+          {
+            onStage: applyStageEvent,
+          },
+          controller.signal
+        );
+
+        responseCacheRef.current.set(cacheKey, complete);
+
+        const now = new Date().toISOString();
+        const session: BriefSession = {
+          id: generateId(),
+          title: complete.title,
+          createdAt: now,
+          updatedAt: now,
+          rawSource: normalized.text,
+          maskedSource: complete.analyzedText,
+          piiShieldEnabled,
+          piiMap: piiShieldEnabled ? pii.piiMap : [],
+          detectedDomain: complete.detectedDomain,
+          wasTruncated: complete.wasTruncated,
+          originalLength: complete.originalLength,
+          threadMessages: complete.threadMessages,
+          vaguenessSpans: complete.vaguenessSpans,
+          claims: complete.claims,
+          conflicts: complete.conflicts,
+          dependencyTraps: complete.dependencyTraps,
+          questions: complete.questions,
+          briefEdits: {},
+          checklistOverrides: {},
+          readiness: complete.readiness,
+          audit: complete.audit,
+        };
+
+        await persistSession(session);
+        setActiveTab("triage");
+        setView("workbench");
+        showToast(
+          complete.audit.engine === "gemini+ts"
+            ? `Verified with ${complete.audit.modelUsed ?? "Gemini"} + TS Firewall`
+            : "Verified with local deterministic engine (0 API quota used)"
+        );
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Failed to compile brief. Please try again.";
+        setStreamError(msg);
+      } finally {
+        setIsStreaming(false);
+      }
+    },
+    [rawInput, engineMode, piiShieldEnabled, persistSession, showToast]
+  );
+
+  const loadPreset = useCallback((presetId: string) => {
+    const preset = JUDGE_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setRawInput(preset.text);
+    setStreamError(null);
+    showToast(`Loaded preset ${preset.index}: ${preset.title}`);
+  }, [showToast]);
+
+  const mutateActiveSession = useCallback(
+    (updater: (session: BriefSession) => BriefSession) => {
+      setActiveSession((prev) => {
+        if (!prev) return prev;
+        const updatedBase = updater(prev);
+        const next: BriefSession = {
+          ...updatedBase,
+          readiness: computeReadiness(updatedBase.claims, updatedBase.conflicts),
+          updatedAt: new Date().toISOString(),
+        };
+        setSavedSessions((list) => [next, ...list.filter((s) => s.id !== next.id)]);
+        void saveBriefSession(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const resolveClaim = useCallback(
+    (claimId: string, humanNote: string) => {
+      const note = humanNote.trim();
+      if (!note) return;
+      mutateActiveSession((s) => {
+        const claims: VerifiedClaim[] = s.claims.map((c) => {
+          if (c.id !== claimId) return c;
+          return {
+            id: c.id,
+            status: "confirmed",
+            dim: c.dim,
+            title: c.title,
+            statement: note,
+            partial: false,
+            evidence: c.status === "missing" ? null : c.evidence,
+            provenance: "human",
+            humanNote: note,
+            resolvedAt: new Date().toISOString(),
+          };
+        });
+        return { ...s, claims };
+      });
+      setHoveredLiftPoints(0);
+      showToast("Requirement confirmed & readiness updated");
+    },
+    [mutateActiveSession, showToast]
+  );
+
+  const resolveConflict = useCallback(
+    (conflictId: string, resolutionNote: string) => {
+      const note = resolutionNote.trim();
+      if (!note) return;
+      mutateActiveSession((s) => {
+        const conflicts = s.conflicts.map((cf) =>
+          cf.id === conflictId ? { ...cf, resolved: true, resolutionNote: note } : cf
+        );
+        const questions = s.questions.map((q) =>
+          q.linkedConflictId === conflictId ? { ...q, answered: true } : q
+        );
+        return { ...s, conflicts, questions };
+      });
+      setHoveredLiftPoints(0);
+      showToast("Conflict resolved — −15 pt penalty lifted");
+    },
+    [mutateActiveSession, showToast]
+  );
+
+  const resolveTrap = useCallback(
+    (trapId: string, resolutionNote: string) => {
+      const note = resolutionNote.trim();
+      if (!note) return;
+      mutateActiveSession((s) => {
+        const dependencyTraps = s.dependencyTraps.map((t) =>
+          t.id === trapId ? { ...t, resolved: true, resolutionNote: note } : t
+        );
+        const questions = s.questions.map((q) =>
+          q.linkedTrapId === trapId ? { ...q, answered: true } : q
+        );
+        return { ...s, dependencyTraps, questions };
+      });
+      showToast("Hidden dependency resolved");
+    },
+    [mutateActiveSession, showToast]
+  );
+
+  const addTaggedSpanClaim = useCallback(
+    (
+      dim: BriefDimension,
+      status: "confirmed" | "unclear",
+      quote: string,
+      start: number,
+      end: number
+    ) => {
+      const cleanQuote = quote.trim();
+      if (!cleanQuote || end <= start) return;
+      mutateActiveSession((s) => {
+        const id = `claim-tag-${Date.now()}`;
+        const newClaim: VerifiedClaim =
+          status === "confirmed"
+            ? {
+                id,
+                status: "confirmed",
+                dim,
+                title: `Tagged: ${cleanQuote.slice(0, 44)}${cleanQuote.length > 44 ? "…" : ""}`,
+                statement: cleanQuote,
+                partial: false,
+                evidence: { quote: cleanQuote, start, end, turn: 1, matchTier: 1 },
+                provenance: "quote",
+              }
+            : {
+                id,
+                status: "unclear",
+                dim,
+                title: `Tagged unclear: ${cleanQuote.slice(0, 38)}${cleanQuote.length > 38 ? "…" : ""}`,
+                statement: `Manually flagged for clarification: "${cleanQuote}"`,
+                evidence: { quote: cleanQuote, start, end, turn: 1, matchTier: 1 },
+                vagueTerms: [cleanQuote],
+                downgradedByRule: false,
+                provenance: "human",
+                impactPoints: 8,
+              };
+        return { ...s, claims: [...s.claims, newClaim] };
+      });
+      setActiveCitation({
+        id: `tag-${start}-${end}`,
+        start,
+        end,
+        quote: cleanQuote,
+        kind: status,
+        label: `Tagged → ${dim}`,
+      });
+      showToast(
+        status === "confirmed"
+          ? `Confirmed quote [${start}:${end}] under ${dim}`
+          : `Flagged [${start}:${end}] as unclear`
+      );
+    },
+    [mutateActiveSession, showToast]
+  );
+
+  const updateBriefEdit = useCallback(
+    (dim: BriefDimension, value: string) => {
+      mutateActiveSession((s) => ({
+        ...s,
+        briefEdits: { ...s.briefEdits, [dim]: value },
+      }));
+    },
+    [mutateActiveSession]
+  );
+
+  const toggleChecklistItem = useCallback(
+    (id: string) => {
+      mutateActiveSession((s) => ({
+        ...s,
+        checklistOverrides: {
+          ...s.checklistOverrides,
+          [id]: !s.checklistOverrides[id],
+        },
+      }));
+    },
+    [mutateActiveSession]
+  );
+
+  const toggleQuestionIncluded = useCallback(
+    (id: string) => {
+      mutateActiveSession((s) => ({
+        ...s,
+        questions: s.questions.map((q) =>
+          q.id === id ? { ...q, included: !q.included } : q
+        ),
+      }));
+    },
+    [mutateActiveSession]
+  );
+
+  const markQuestionAnswered = useCallback(
+    (questionId: string, answerText: string) => {
+      mutateActiveSession((s) => {
+        const target = s.questions.find((q) => q.id === questionId);
+        if (!target) return s;
+
+        const questions = s.questions.map((q) =>
+          q.id === questionId ? { ...q, answered: true } : q
+        );
+
+        let conflicts = s.conflicts;
+        if (target.linkedConflictId) {
+          conflicts = s.conflicts.map((cf) =>
+            cf.id === target.linkedConflictId
+              ? { ...cf, resolved: true, resolutionNote: `Client replied: ${answerText}` }
+              : cf
+          );
+        }
+
+        let dependencyTraps = s.dependencyTraps;
+        if (target.linkedTrapId) {
+          dependencyTraps = s.dependencyTraps.map((t) =>
+            t.id === target.linkedTrapId
+              ? { ...t, resolved: true, resolutionNote: `Client replied: ${answerText}` }
+              : t
+          );
+        }
+
+        let claims = s.claims;
+        if (target.linkedClaimId) {
+          claims = s.claims.map((c) => {
+            if (c.id !== target.linkedClaimId) return c;
+            return {
+              id: c.id,
+              status: "confirmed" as const,
+              dim: c.dim,
+              title: c.title,
+              statement: `Client confirmed: ${answerText}`,
+              partial: false as const,
+              evidence: c.status === "missing" ? null : c.evidence,
+              provenance: "human" as const,
+              humanNote: answerText,
+              resolvedAt: new Date().toISOString(),
+            };
+          });
+        }
+
+        return { ...s, questions, conflicts, dependencyTraps, claims };
+      });
+      showToast("Reply applied — brief & readiness synced");
+    },
+    [mutateActiveSession, showToast]
+  );
+
+  const loadSession = useCallback(
+    (id: string) => {
+      const found = savedSessions.find((s) => s.id === id);
+      if (!found) return;
+      setActiveSession(found);
+      setRawInput(found.rawSource);
+      setActiveTab("triage");
+      setSelectedDimension(null);
+      setActiveCitation(null);
+      setIsSessionsDrawerOpen(false);
+      setView("workbench");
+      showToast(`Opened saved brief: ${found.title}`);
+    },
+    [savedSessions, showToast]
+  );
+
+  const removeSession = useCallback(
+    async (id: string) => {
+      await deleteBriefSession(id);
+      setSavedSessions((prev) => prev.filter((s) => s.id !== id));
+      if (activeSession?.id === id) {
+        setActiveSession(null);
+        setView("intake");
+      }
+      showToast("Saved brief deleted");
+    },
+    [activeSession, showToast]
+  );
+
+  const wipePrivacyData = useCallback(async () => {
+    await wipeAllBriefSessions();
+    responseCacheRef.current.clear();
+    setSavedSessions([]);
+    setActiveSession(null);
+    setView("intake");
+    setIsSessionsDrawerOpen(false);
+    showToast("All local IndexedDB sessions & cache wiped");
+  }, [showToast]);
+
+  const returnToIntake = useCallback(() => {
+    setView("intake");
+    setHoveredLiftPoints(0);
+    setActiveCitation(null);
+  }, []);
+
+  return {
+    view,
+    setView,
+    rawInput,
+    setRawInput,
+    piiShieldEnabled,
+    setPiiShieldEnabled,
+    engineMode,
+    setEngineMode,
+    isStreaming,
+    pipelineStages,
+    streamError,
+    setStreamError,
+    activeSession,
+    savedSessions,
+    activeTab,
+    setActiveTab,
+    selectedDimension,
+    setSelectedDimension,
+    activeCitation,
+    setActiveCitation,
+    hoveredLiftPoints,
+    setHoveredLiftPoints,
+    livePreview,
+    compiledArtifacts,
+    toastMessage,
+    showToast,
+    isPayloadModalOpen,
+    setIsPayloadModalOpen,
+    isProofModalOpen,
+    setIsProofModalOpen,
+    isSessionsDrawerOpen,
+    setIsSessionsDrawerOpen,
+    analyzeCurrentInput,
+    loadPreset,
+    resolveClaim,
+    resolveConflict,
+    resolveTrap,
+    addTaggedSpanClaim,
+    updateBriefEdit,
+    toggleChecklistItem,
+    toggleQuestionIncluded,
+    markQuestionAnswered,
+    loadSession,
+    removeSession,
+    wipePrivacyData,
+    returnToIntake,
+  };
+}

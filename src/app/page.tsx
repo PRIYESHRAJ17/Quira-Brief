@@ -1,17 +1,263 @@
+"use client";
+
+import { useBriefWorkbench, type WorkbenchTab } from "@/hooks/useBriefWorkbench";
+import { formatBriefAsMarkdown, rehydrateText } from "@/lib/firewall";
+import { Masthead } from "@/components/Masthead";
+import { AtelierIntake } from "@/components/AtelierIntake";
+import { DarkMatrixBand } from "@/components/DarkMatrixBand";
+import { TelemetryRail } from "@/components/TelemetryRail";
+import { SourceProofPane } from "@/components/SourceProofPane";
+import { AuditTriageTab } from "@/components/AuditTriageTab";
+import { StrictBriefTab } from "@/components/StrictBriefTab";
+import { ChecklistTab } from "@/components/ChecklistTab";
+import { QuestionsTab } from "@/components/QuestionsTab";
+import {
+  FirewallProofModal,
+  PayloadInspectorModal,
+  SessionsDrawer,
+} from "@/components/Modals";
+
 export default function HomePage() {
+  const wb = useBriefWorkbench();
+
+  const handleExportMarkdown = async () => {
+    if (!wb.activeSession || !wb.compiledArtifacts) return;
+    let md = formatBriefAsMarkdown(wb.activeSession, wb.compiledArtifacts, false);
+    if (wb.activeSession.piiMap.length > 0) {
+      md = rehydrateText(md, wb.activeSession.piiMap);
+    }
+    try {
+      await navigator.clipboard.writeText(md);
+      wb.showToast("Exported full brief Markdown to clipboard");
+    } catch {
+      // Fallback download if clipboard permission denied
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "quira-brief.md";
+      a.click();
+      URL.revokeObjectURL(url);
+      wb.showToast("Downloaded quira-brief.md");
+    }
+  };
+
+  const tabItems: Array<{ id: WorkbenchTab; num: string; label: string; shortLabel: string; badge?: number }> = [
+    {
+      id: "triage",
+      num: "01",
+      label: "Audit Triage",
+      shortLabel: "Triage",
+      badge: wb.activeSession
+        ? wb.activeSession.conflicts.filter((c) => !c.resolved).length +
+          wb.activeSession.claims.filter((c) => c.status !== "confirmed").length
+        : undefined,
+    },
+    { id: "brief", num: "02", label: "Strict Brief", shortLabel: "Brief" },
+    {
+      id: "checklist",
+      num: "03",
+      label: "Checklist",
+      shortLabel: "Checklist",
+      badge: wb.compiledArtifacts
+        ? wb.compiledArtifacts.checklist.filter((i) => i.lane === "blocked").length
+        : undefined,
+    },
+    {
+      id: "questions",
+      num: "04",
+      label: "Client Questions",
+      shortLabel: "Questions",
+      badge: wb.activeSession
+        ? wb.activeSession.questions.filter((q) => !q.answered).length
+        : undefined,
+    },
+  ];
+
   return (
-    <main className="min-h-screen flex items-center justify-center p-8 bg-[var(--bg)] text-[var(--ink)]">
-      <div className="tick bg-[var(--paper)] px-10 py-8 max-w-xl w-full">
-        <p className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--acc)] mb-3">
-          Quira Brief · Wave 0 Scaffold Ready
-        </p>
-        <h1 className="font-display text-4xl tracking-tight mb-2">
-          Every requirement has a quote.
-        </h1>
-        <p className="text-sm text-[var(--ink-2)]">
-          Zero-invention requirements compiler foundation initialized. Core firewall and UI waves follow next.
-        </p>
-      </div>
-    </main>
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+      <Masthead
+        view={wb.view}
+        hasActiveSession={Boolean(wb.activeSession)}
+        savedCount={wb.savedSessions.length}
+        onGoIntake={wb.returnToIntake}
+        onGoWorkbench={() => {
+          if (wb.activeSession) wb.setView("workbench");
+        }}
+        onOpenProof={() => wb.setIsProofModalOpen(true)}
+        onOpenSessions={() => wb.setIsSessionsDrawerOpen(true)}
+        onPrivacyWipe={() => void wb.wipePrivacyData()}
+      />
+
+      <main>
+        {wb.view === "intake" || !wb.activeSession || !wb.compiledArtifacts ? (
+          <AtelierIntake
+            rawInput={wb.rawInput}
+            onChangeInput={wb.setRawInput}
+            piiShieldEnabled={wb.piiShieldEnabled}
+            onTogglePiiShield={() => wb.setPiiShieldEnabled((v) => !v)}
+            engineMode={wb.engineMode}
+            onChangeEngineMode={wb.setEngineMode}
+            livePreview={wb.livePreview}
+            isStreaming={wb.isStreaming}
+            pipelineStages={wb.pipelineStages}
+            streamError={wb.streamError}
+            onDismissError={() => wb.setStreamError(null)}
+            onAnalyze={(text, eng) => void wb.analyzeCurrentInput(text, eng)}
+            onLoadPreset={wb.loadPreset}
+            onOpenPayload={() => wb.setIsPayloadModalOpen(true)}
+          />
+        ) : (
+          <div className="w-full">
+            <DarkMatrixBand
+              readiness={wb.activeSession.readiness}
+              hoveredLiftPoints={wb.hoveredLiftPoints}
+              selectedDimension={wb.selectedDimension}
+              onSelectDimension={wb.setSelectedDimension}
+            />
+
+            <TelemetryRail
+              session={wb.activeSession}
+              onOpenPayload={() => wb.setIsPayloadModalOpen(true)}
+              onOpenProof={() => wb.setIsProofModalOpen(true)}
+              onExportMarkdown={() => void handleExportMarkdown()}
+              onNewBrief={wb.returnToIntake}
+            />
+
+            <section className="mx-auto max-w-[1440px] px-6 py-8 lg:px-16">
+              <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+                {/* Left 5 Columns: Source Proof Ledger */}
+                <div className="lg:col-span-5 lg:sticky lg:top-[72px]">
+                  <SourceProofPane
+                    session={wb.activeSession}
+                    activeCitation={wb.activeCitation}
+                    onSelectCitation={wb.setActiveCitation}
+                    onAddTaggedSpan={wb.addTaggedSpanClaim}
+                  />
+                </div>
+
+                {/* Right 7 Columns: 4-Tab Reactive Workbench */}
+                <div className="lg:col-span-7">
+                  {/* Tab Bar */}
+                  <div
+                    role="tablist"
+                    aria-label="Brief Workbench Tabs"
+                    className="mb-5 flex flex-nowrap overflow-x-auto border-b border-[var(--line)]"
+                  >
+                    {tabItems.map((tab) => {
+                      const active = wb.activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          role="tab"
+                          type="button"
+                          aria-selected={active}
+                          onClick={() => wb.setActiveTab(tab.id)}
+                          className={`relative -mb-[1px] inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-3 py-3 font-mono text-[11px] uppercase tracking-[0.04em] whitespace-nowrap transition-colors xl:px-4 ${
+                            active
+                              ? "border-[var(--acc)] bg-[var(--paper)] font-semibold text-[var(--ink)]"
+                              : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"
+                          }`}
+                        >
+                          <span className={active ? "text-[var(--acc)]" : "text-[var(--ink-off)]"}>
+                            {tab.num}
+                          </span>
+                          <span className="hidden xl:inline">{tab.label}</span>
+                          <span className="xl:hidden">{tab.shortLabel}</span>
+                          {tab.badge !== undefined && tab.badge > 0 && (
+                            <span className="num border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[9px] text-[var(--ink)]">
+                              {tab.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {wb.activeTab === "triage" && (
+                    <AuditTriageTab
+                      session={wb.activeSession}
+                      selectedDimension={wb.selectedDimension}
+                      onClearFilter={() => wb.setSelectedDimension(null)}
+                      onSelectCitation={wb.setActiveCitation}
+                      onHoverLift={wb.setHoveredLiftPoints}
+                      onResolveClaim={wb.resolveClaim}
+                      onResolveConflict={wb.resolveConflict}
+                      onResolveTrap={wb.resolveTrap}
+                    />
+                  )}
+
+                  {wb.activeTab === "brief" && (
+                    <StrictBriefTab
+                      session={wb.activeSession}
+                      artifacts={wb.compiledArtifacts}
+                      onEditField={wb.updateBriefEdit}
+                      onNotify={wb.showToast}
+                    />
+                  )}
+
+                  {wb.activeTab === "checklist" && (
+                    <ChecklistTab
+                      artifacts={wb.compiledArtifacts}
+                      onToggleItem={wb.toggleChecklistItem}
+                      onJumpToTriage={() => wb.setActiveTab("triage")}
+                      onNotify={wb.showToast}
+                    />
+                  )}
+
+                  {wb.activeTab === "questions" && (
+                    <QuestionsTab
+                      session={wb.activeSession}
+                      artifacts={wb.compiledArtifacts}
+                      onToggleIncluded={wb.toggleQuestionIncluded}
+                      onMarkAnswered={wb.markQuestionAnswered}
+                      onNotify={wb.showToast}
+                    />
+                  )}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+      </main>
+
+      {/* Modals & Drawers */}
+      <PayloadInspectorModal
+        open={wb.isPayloadModalOpen}
+        onClose={() => wb.setIsPayloadModalOpen(false)}
+        rawText={wb.view === "workbench" && wb.activeSession ? wb.activeSession.rawSource : wb.livePreview.normalized.text}
+        maskedText={wb.view === "workbench" && wb.activeSession ? wb.activeSession.maskedSource : wb.livePreview.pii.maskedText}
+        piiShieldEnabled={wb.view === "workbench" && wb.activeSession ? wb.activeSession.piiShieldEnabled : wb.piiShieldEnabled}
+        piiMap={wb.view === "workbench" && wb.activeSession ? wb.activeSession.piiMap : wb.livePreview.pii.piiMap}
+        forceHeuristic={wb.engineMode === "local"}
+      />
+
+      <FirewallProofModal
+        open={wb.isProofModalOpen}
+        onClose={() => wb.setIsProofModalOpen(false)}
+      />
+
+      <SessionsDrawer
+        open={wb.isSessionsDrawerOpen}
+        onClose={() => wb.setIsSessionsDrawerOpen(false)}
+        sessions={wb.savedSessions}
+        activeId={wb.activeSession?.id}
+        onLoad={wb.loadSession}
+        onDelete={(id) => void wb.removeSession(id)}
+        onWipeAll={() => void wb.wipePrivacyData()}
+      />
+
+      {/* Crisp Architectural Toast */}
+      {wb.toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="dark tick tick-acc fixed bottom-5 right-5 z-[80] bg-[var(--dark)] px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--dark-ink)]"
+        >
+          <span className="mr-2 inline-block h-1.5 w-1.5 bg-[var(--acc)]" />
+          {wb.toastMessage}
+        </div>
+      )}
+    </div>
   );
 }
