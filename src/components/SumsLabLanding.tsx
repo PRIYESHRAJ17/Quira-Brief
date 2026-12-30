@@ -14,6 +14,7 @@ import type { EngineMode, PipelineStageState } from "@/hooks/useBriefWorkbench";
 import { runAllProofBenchTests, type ProofBenchResult } from "@/lib/firewall";
 import { HeroCubesCanvas } from "@/components/three/HeroCubesCanvas";
 import { ExplodedDimensionsScene } from "@/components/ExplodedDimensionsScene";
+import { PipelineStepperScene } from "@/components/PipelineStepperScene";
 
 const SCRAMBLE_CHARS = "=÷×~:-+/<>";
 
@@ -132,11 +133,9 @@ export function SumsLabLanding({
   // Scroll progress tracking for 3D morphs, manifesto illumination, 3D-to-flat trace, and stepper
   const heroRef = useRef<HTMLElement | null>(null);
   const manifestRef = useRef<HTMLElement | null>(null);
-  const pipeRef = useRef<HTMLElement | null>(null);
 
   const [heroProgress, setHeroProgress] = useState(0);
   const [manifestProgress, setManifestProgress] = useState(0);
-  const [pipeActiveIdx, setPipeActiveIdx] = useState(3);
 
   const [graphMode, setGraphMode] = useState<"baseline" | "conflict">("conflict");
   const [traceMetricOpen, setTraceMetricOpen] = useState(false);
@@ -164,9 +163,6 @@ export function SumsLabLanding({
         setHeroProgress(hp);
       }
       setManifestProgress(computeProgress(manifestRef.current, 0.9, 0.25));
-
-      const pp = computeProgress(pipeRef.current, 0.92, 0.3);
-      setPipeActiveIdx(Math.min(3, Math.floor(pp * 4.2)));
     };
 
     onScroll();
@@ -331,63 +327,9 @@ export function SumsLabLanding({
       <ExplodedDimensionsScene onJumpCompiler={scrollToCompiler} />
 
       {/* ============================================================
-          SECTION 5: #pipeline — 4-Stage Convergence Stepper
+          SECTION 5: #pipeline — Exact SumsLab Scroll-Advancing 5-Step Rail
           ============================================================ */}
-      <section
-        id="pipeline"
-        ref={pipeRef}
-        className="border-y border-[var(--line)] bg-[var(--paper)]"
-      >
-        <div className="mx-auto max-w-[1440px] px-6 py-20 lg:px-16">
-          <div className="mb-12 flex flex-wrap items-end justify-between gap-6">
-            <h2 className="font-[family-name:var(--font-display)] text-[38px] font-normal leading-[0.98] tracking-[-0.02em] sm:text-[56px]">
-              Quira starts<br />where guesswork stops<span className="text-[var(--acc)]">.</span>
-            </h2>
-            <p className="lead-bar max-w-[360px] text-[14px] leading-relaxed text-[var(--ink-2)]">
-              Generic LLMs summarize and invent defaults. Our 4-stage pipeline forces dual-agent
-              skepticism through a pure-TypeScript quote firewall.
-            </p>
-          </div>
-
-          <div className="relative grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div
-              className="pointer-events-none absolute left-0 right-0 top-[9px] hidden h-[1px] bg-[var(--line)] lg:block"
-              aria-hidden="true"
-            />
-            {[
-              ["01", "Pre-Scan & PII Scrub", "Tokenizes emails, phones & URLs locally before running 118-term vagueness scan (<2 ms)."],
-              ["02", "Agent A · Fact Miner", "Strict XML-fenced Gemini extractor allowed to output only quoted literal facts."],
-              ["03", "Agent B · Scope Skeptic", "Hunts Quote A vs Quote B contradictions, missing gaps & quick-reply client questions."],
-              ["04", "Stage 3 · TS Firewall", "Blocks unquoted claims, auto-downgrades vague overlaps & computes exact readiness math."],
-            ].map(([idx, title, desc], i) => {
-              const lit = i <= pipeActiveIdx;
-              return (
-                <div key={idx} className="relative flex flex-col gap-3">
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`relative z-10 inline-flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full font-mono text-[9px] font-semibold transition-all duration-300 ${
-                        lit
-                          ? "bg-[var(--acc)] text-white"
-                          : "border border-[var(--ink-3)] bg-[var(--paper)] text-[var(--ink-off)]"
-                      }`}
-                    >
-                      {i + 1}
-                    </span>
-                    <span
-                      className={`font-[family-name:var(--font-display)] text-[18px] font-medium transition-colors duration-300 ${
-                        lit ? "text-[var(--ink)]" : "text-[var(--ink-off)]"
-                      }`}
-                    >
-                      {title}
-                    </span>
-                  </div>
-                  <p className="pl-8 text-[13px] leading-relaxed text-[var(--ink-2)]">{desc}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+      <PipelineStepperScene />
 
       {/* ============================================================
           SECTION 6: #graph — Two-Panel Interactive Provenance Graph
