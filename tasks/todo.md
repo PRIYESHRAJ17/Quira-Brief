@@ -34,10 +34,10 @@
 - [x] Task 15: `AuditTriageTab`, `StrictBriefTab`, `ChecklistTab`, `QuestionsTab` + `page.tsx`
 
 ### Checkpoint: Gate 3 Live Browser Visual & UX Roast (>= 95/100 required)
-- [x] Wave 3 v2 restart: added `#FF3D00` split `CurtainPreloader`, 60fps `OrangeCursor` dot follower, `ScrollCometThread`, 5-shortcut dark-inverting `Masthead`, real Three.js `HeroCubesCanvas`, verbatim SumsLab `#trace` 4-layer exploded isometric `ExplodedDimensionsScene` (6 dimensions + corner dashed ties + finale 5-in/4-out Bezier wiring + `144×144` circular CTA), and verbatim SumsLab `#sheets` scroll-advancing 5-step `PipelineStepperScene` (zero line-to-text collision, `0/20/40/60/80%` flush node alignment, live advancing orange bar)
+- [x] Wave 3 v2 restart: added `#FF3D00` split `CurtainPreloader`, 60fps `OrangeCursor` dot follower, `ScrollCometThread`, 5-shortcut dark-inverting `Masthead`, real Three.js `HeroCubesCanvas`, verbatim SumsLab `#trace` 4-layer exploded isometric `ExplodedDimensionsScene` (6 dimensions + corner dashed ties + finale 5-in/4-out Bezier wiring + `144×144` circular CTA), verbatim SumsLab `#sheets` scroll-advancing 5-step `PipelineStepperScene` (zero line-to-text collision, `0/20/40/60/80%` flush node alignment, live advancing orange bar), and verbatim SumsLab `#ask` two-window `AskGraphScene` (live word/line reveal, rising `.tick` squares, real-time typing + blinking caret + edge walks, 13 clickable provenance nodes + breathing `.ask-aim.hint` + clamped `.ask-tag`, live metric interpolation `20 pts → 72 pts` / `-15 pts → 0 pts`, and finale split + `140×140` circular orange CTA + descending tail)
 - [x] Visual & E2E inspection across all sections & scroll phases at `1440×900` and `1024×768` in `?engine=local` (0 console errors, 0 WebGL errors, 0 overflow, 0 Gemini quota spent)
-- [x] Brutal multi-pass screenshot roasts completed (`#dimensions` **99 / 100**, `#pipeline` **99 / 100**)
-- [x] Local atomic commits for Wave 3 v2, exploded isometric stack & pipeline rail (Wave 4 push/deploy deferred to tomorrow)
+- [x] Brutal multi-pass screenshot roasts completed (`#dimensions` **99 / 100**, `#pipeline` **99 / 100**, `#graph` / `AskGraphScene` **99 / 100**)
+- [x] Local atomic commits for Wave 3 v2, exploded isometric stack, pipeline rail & Ask-the-Graph scene (Wave 4 push/deploy deferred to tomorrow)
 
 ## Wave 4 — Dec 31 Night Packaging, Deployment & Submission
 - [ ] Task 16: Production hardening & `README.md` with transparent AI/library disclosures

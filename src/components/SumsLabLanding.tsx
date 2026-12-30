@@ -15,6 +15,7 @@ import { runAllProofBenchTests, type ProofBenchResult } from "@/lib/firewall";
 import { HeroCubesCanvas } from "@/components/three/HeroCubesCanvas";
 import { ExplodedDimensionsScene } from "@/components/ExplodedDimensionsScene";
 import { PipelineStepperScene } from "@/components/PipelineStepperScene";
+import { AskGraphScene } from "@/components/AskGraphScene";
 
 const SCRAMBLE_CHARS = "=÷×~:-+/<>";
 
@@ -57,39 +58,6 @@ function useScrambleText(target: string, active: boolean) {
 
   return text;
 }
-
-const GRAPH_MODES = {
-  baseline: {
-    id: "baseline",
-    label: "01 Baseline",
-    walkText: "walked 4 nodes · 3 edges · 1 source",
-    prompt: "Build a modern website quickly",
-    prose:
-      "Only “website” anchors verbatim as a partial deliverable. “modern” and “quickly” are downgraded to Unclear because subjective style and urgency cannot lock scope.",
-    citations: [
-      { n: 1, text: "website [15:22]" },
-      { n: 2, text: "modern [8:14] · quickly [23:30]" },
-    ],
-    activeNodes: new Set(["s1", "c1", "c2", "f1", "v1"]),
-    activeEdges: new Set(["e1", "e2", "e5", "e6", "e8"]),
-    verdictLabel: "21 / 100",
-  },
-  conflict: {
-    id: "conflict",
-    label: "02 Conflict",
-    walkText: "walked 6 nodes · 6 edges · 2 quotes",
-    prompt: "Launch Friday — share final copy next week",
-    prose:
-      "Two verified quotes collide directly: “Friday” [210:216] vs “next week” [242:251]. Stage 3 subtracts −15 pts automatically and locks the verdict to DO NOT START.",
-    citations: [
-      { n: 1, text: "Friday [210:216]" },
-      { n: 2, text: "next week [242:251]" },
-    ],
-    activeNodes: new Set(["s1", "s2", "c1", "c3", "f1", "f2", "v2"]),
-    activeEdges: new Set(["e1", "e3", "e4", "e5", "e7", "e9"]),
-    verdictLabel: "20 / 100",
-  },
-};
 
 interface SumsLabLandingProps {
   rawInput: string;
@@ -137,7 +105,6 @@ export function SumsLabLanding({
   const [heroProgress, setHeroProgress] = useState(0);
   const [manifestProgress, setManifestProgress] = useState(0);
 
-  const [graphMode, setGraphMode] = useState<"baseline" | "conflict">("conflict");
   const [traceMetricOpen, setTraceMetricOpen] = useState(false);
   const [hoveredCell, setHoveredCell] = useState<number | null>(null);
 
@@ -173,8 +140,6 @@ export function SumsLabLanding({
       window.removeEventListener("resize", onScroll);
     };
   }, []);
-
-  const currentGraph = GRAPH_MODES[graphMode];
 
   const handleRunProof = () => {
     const res = runAllProofBenchTests();
@@ -332,194 +297,9 @@ export function SumsLabLanding({
       <PipelineStepperScene />
 
       {/* ============================================================
-          SECTION 6: #graph — Two-Panel Interactive Provenance Graph
+          SECTION 6: #graph — Exact SumsLab Interactive Ask-the-Graph Scene
           ============================================================ */}
-      <section
-        id="graph"
-        className="mx-auto max-w-[1440px] px-6 py-24 lg:px-16"
-      >
-        <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
-          <div>
-            <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
-              04 / Verification Graph
-            </div>
-            <h2 className="mt-2 font-[family-name:var(--font-display)] text-[38px] font-normal leading-none tracking-[-0.02em] sm:text-[54px]">
-              Trace every claim<span className="text-[var(--acc)]">.</span>
-            </h2>
-          </div>
-          <p className="lead-bar max-w-[360px] text-[14px] leading-relaxed text-[var(--ink-2)]">
-            Switch between scenarios to watch which edges light up inside the deterministic
-            provenance graph.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Left Panel: Replayable Audit Chat Card */}
-          <div className="tick flex flex-col bg-[var(--paper)]">
-            <div className="flex h-12 items-center justify-between border-b border-[var(--line)] px-4">
-              <span className="font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--ink)]">
-                Quira Trace <span className="text-[var(--ink-2)]">/ Live Proof</span>
-              </span>
-              <div className="flex border border-[var(--line)]">
-                {(["baseline", "conflict"] as const).map((m, i) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setGraphMode(m)}
-                    className={`px-2.5 py-1 font-mono text-[10px] uppercase ${
-                      i > 0 ? "border-l border-[var(--line)]" : ""
-                    } ${
-                      graphMode === m
-                        ? "bg-[var(--ink)] text-[var(--paper)]"
-                        : "text-[var(--ink-2)] hover:text-[var(--ink)]"
-                    }`}
-                  >
-                    {GRAPH_MODES[m].label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-1 flex-col justify-between gap-6 p-5">
-              <div className="space-y-4">
-                {/* User message bubble */}
-                <div className="ml-auto max-w-[85%] bg-[var(--dark)] px-4 py-3 font-mono text-[12px] text-[var(--dark-ink)]">
-                  “{currentGraph.prompt}”
-                </div>
-
-                {/* Status line */}
-                <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.05em] text-[var(--ink-2)]">
-                  <span className="inline-block h-1.5 w-1.5 bg-[var(--acc)]" />
-                  <span>{currentGraph.walkText}</span>
-                </div>
-
-                {/* Audited prose + inline square orange citation chips */}
-                <p className="text-[14px] leading-[1.65] text-[var(--ink)]">
-                  {currentGraph.prose}{" "}
-                  <span className="ask-c ml-1">1</span>{" "}
-                  <span className="ask-c ml-1">2</span>
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-4">
-                {currentGraph.citations.map((c) => (
-                  <span
-                    key={c.n}
-                    className="inline-flex items-center gap-1.5 border border-[var(--line)] bg-[var(--paper-pure)] px-2.5 py-1 font-mono text-[10px] text-[var(--ink)]"
-                  >
-                    <span className="ask-c h-4 min-w-4 text-[9px]">{c.n}</span>
-                    {c.text}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Right Panel: 4-Tier SVG Provenance Graph */}
-          <div className="tick flex flex-col bg-[var(--paper)]">
-            <div className="flex h-12 items-center justify-between border-b border-[var(--line)] px-4 font-mono text-[11px] uppercase tracking-[0.05em]">
-              <span className="text-[var(--ink)]">
-                Graph <span className="text-[var(--ink-2)]">/ Deterministic Flow</span>
-              </span>
-              <span className="num text-[var(--acc)]">{currentGraph.verdictLabel}</span>
-            </div>
-
-            <div className="dot-grid flex-1 p-4">
-              <svg viewBox="0 0 560 320" className="h-full w-full" aria-label="Provenance Graph">
-                {/* Tier labels */}
-                {[
-                  ["SOURCES", 48],
-                  ["CLAIMS", 128],
-                  ["FIREWALL", 208],
-                  ["VERDICT", 282],
-                ].map(([lbl, y]) => (
-                  <text
-                    key={String(lbl)}
-                    x="546"
-                    y={Number(y)}
-                    textAnchor="end"
-                    fontSize="9"
-                    fill="rgba(39,38,37,0.45)"
-                    fontFamily="var(--font-jetbrains-mono), monospace"
-                  >
-                    {lbl}
-                  </text>
-                ))}
-
-                {/* Cubic Bezier Edges */}
-                {[
-                  { id: "e1", d: "M 130 48 C 130 88, 120 88, 120 128" },
-                  { id: "e2", d: "M 130 48 C 130 88, 250 88, 250 128" },
-                  { id: "e3", d: "M 320 48 C 320 88, 250 88, 250 128" },
-                  { id: "e4", d: "M 320 48 C 320 88, 385 88, 385 128" },
-                  { id: "e5", d: "M 120 128 C 120 168, 185 168, 185 208" },
-                  { id: "e6", d: "M 250 128 C 250 168, 185 168, 185 208" },
-                  { id: "e7", d: "M 385 128 C 385 168, 355 168, 355 208" },
-                  { id: "e8", d: "M 185 208 C 185 246, 175 246, 175 282" },
-                  { id: "e9", d: "M 355 208 C 355 246, 355 246, 355 282" },
-                ].map((edge) => {
-                  const active = currentGraph.activeEdges.has(edge.id);
-                  return (
-                    <path
-                      key={edge.id}
-                      d={edge.d}
-                      fill="none"
-                      stroke={active ? "#FF3D00" : "rgba(39,38,37,0.18)"}
-                      strokeWidth={active ? 1.8 : 1}
-                      className="transition-all duration-300"
-                    />
-                  );
-                })}
-
-                {/* Nodes with paint-order stroke knockouts */}
-                {[
-                  { id: "s1", x: 130, y: 48, lbl: "Quote A [Raw]" },
-                  { id: "s2", x: 320, y: 48, lbl: "Quote B [Copy]" },
-                  { id: "c1", x: 120, y: 128, lbl: "Deliverable" },
-                  { id: "c2", x: 250, y: 128, lbl: "Vague Term" },
-                  { id: "c3", x: 385, y: 128, lbl: "Timeline" },
-                  { id: "f1", x: 185, y: 208, lbl: "3-Tier Match" },
-                  { id: "f2", x: 355, y: 208, lbl: "Conflict −15" },
-                  { id: "v1", x: 175, y: 282, lbl: "21/100 HOLD" },
-                  { id: "v2", x: 355, y: 282, lbl: "20/100 BLOCK" },
-                ].map((n) => {
-                  const active = currentGraph.activeNodes.has(n.id);
-                  return (
-                    <g key={n.id}>
-                      <rect
-                        x={n.x - 6}
-                        y={n.y - 6}
-                        width="12"
-                        height="12"
-                        fill={active ? "#FF3D00" : "#EFEEEA"}
-                        stroke={active ? "#FF3D00" : "#272625"}
-                        strokeWidth="1.5"
-                      />
-                      <text
-                        x={n.x}
-                        y={n.y - 16}
-                        textAnchor="middle"
-                        fontSize="10"
-                        fontWeight={active ? 600 : 400}
-                        fill={active ? "#272625" : "rgba(39,38,37,0.5)"}
-                        fontFamily="var(--font-jetbrains-mono), monospace"
-                        style={{
-                          paintOrder: "stroke",
-                          stroke: "#EFEEEA",
-                          strokeWidth: 5,
-                          strokeLinejoin: "round",
-                        }}
-                      >
-                        {n.lbl}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-          </div>
-        </div>
-      </section>
+      <AskGraphScene onJumpCompiler={scrollToCompiler} />
 
       {/* ============================================================
           CURVED MEMBRANE TRANSITION (Light #E6E4DF -> Dark #272625)
