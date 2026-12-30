@@ -153,15 +153,6 @@ export function FinaleAccessScene({
                   Zero silent assumptions · Verified locally in &lt;15 ms
                 </span>
               </span>
-
-              <span className="fin-ln">
-                <span className="fin-legal">
-                  Or{" "}
-                  <button type="button" onClick={onOpenCompiler}>
-                    open full studio with 5 presets
-                  </button>
-                </span>
-              </span>
             </form>
           </div>
         </div>
