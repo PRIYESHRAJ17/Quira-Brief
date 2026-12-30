@@ -6,14 +6,14 @@ import type { WorkbenchView } from "@/hooks/useBriefWorkbench";
 export type LandingSectionId =
   | "hero"
   | "dimensions"
-  | "trace"
+  | "pipeline"
   | "proof"
   | "compiler";
 
 const NAV_SHORTCUTS: Array<{ id: LandingSectionId; label: string }> = [
   { id: "hero", label: "Overview" },
   { id: "dimensions", label: "Dimensions" },
-  { id: "trace", label: "Audit Trail" },
+  { id: "pipeline", label: "Pipeline" },
   { id: "proof", label: "Proof" },
   { id: "compiler", label: "Compiler" },
 ];

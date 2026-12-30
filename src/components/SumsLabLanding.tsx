@@ -13,10 +13,7 @@ import { JUDGE_PRESETS } from "@/data/presets";
 import type { EngineMode, PipelineStageState } from "@/hooks/useBriefWorkbench";
 import { runAllProofBenchTests, type ProofBenchResult } from "@/lib/firewall";
 import { HeroCubesCanvas } from "@/components/three/HeroCubesCanvas";
-import {
-  DimensionExplosionCanvas,
-  type DimensionClusterSpec,
-} from "@/components/three/DimensionExplosionCanvas";
+import { ExplodedDimensionsScene } from "@/components/ExplodedDimensionsScene";
 
 const SCRAMBLE_CHARS = "=÷×~:-+/<>";
 
@@ -59,143 +56,6 @@ function useScrambleText(target: string, active: boolean) {
 
   return text;
 }
-
-const DIMENSIONS: DimensionClusterSpec[] = [
-  {
-    id: "deliverables",
-    label: "Deliverables",
-    weight: "20%",
-    desc: "Named pages, screens, or concrete output count.",
-  },
-  {
-    id: "features",
-    label: "Features",
-    weight: "20%",
-    desc: "Exact actions, integrations & explicit v1 exclusions.",
-  },
-  {
-    id: "timeline",
-    label: "Timeline",
-    weight: "15%",
-    desc: "Calendar staging & launch dates vs vague urgency.",
-  },
-  {
-    id: "ownership",
-    label: "Ownership",
-    weight: "15%",
-    desc: "Who supplies copy, logos, domain & hosting access.",
-  },
-  {
-    id: "constraints",
-    label: "Constraints",
-    weight: "15%",
-    desc: "Stack, platform, budget cap & visual style refs.",
-  },
-  {
-    id: "definition_of_done",
-    label: "Def. of Done",
-    weight: "15%",
-    desc: "Acceptance criteria, Lighthouse target & revision cap.",
-  },
-];
-
-const TRACE_LEVELS = [
-  {
-    step: "01",
-    label: "Raw Client Email",
-    value: "273 chars",
-    giant: "273",
-    giantUnit: "CHARS",
-    crumb: "Contradictory Email",
-    meta: [
-      ["SOURCE", "Email Dump"],
-      ["PII DETECTED", "2 items"],
-      ["WORDS", "45"],
-      ["VAGUE TERMS", "4 flagged"],
-      ["CONFLICTS", "1 blocker"],
-      ["ENGINE", "TS + Gemini"],
-    ],
-    previewTitle: "Incoming raw request (Preset 02)",
-    previewLine: "Target launch is Friday — we'll share final copy next week.",
-    highlight: "Friday",
-  },
-  {
-    step: "02",
-    label: "Local PII Shield",
-    value: "2 masked",
-    giant: "02",
-    giantUnit: "SCRUBBED",
-    crumb: "PII Shield [EMAIL_1]",
-    meta: [
-      ["EMAIL", "[EMAIL_1]"],
-      ["PHONE", "[PHONE_1]"],
-      ["RAW LEAKED", "0 bytes"],
-      ["LOCATION", "Browser Local"],
-      ["RESTORE", "Byte-exact"],
-      ["NETWORK", "Sanitized"],
-    ],
-    previewTitle: "Outbound payload scrubbed locally",
-    previewLine: "From: [EMAIL_1] · Phone: [PHONE_1]",
-    highlight: "[EMAIL_1]",
-  },
-  {
-    step: "03",
-    label: "Conflict Penalty",
-    value: "−15 pts",
-    giant: "−15",
-    giantUnit: "PENALTY",
-    crumb: "Friday vs next week",
-    meta: [
-      ["QUOTE A", "Friday [210:216]"],
-      ["QUOTE B", "next week [242:251]"],
-      ["SEVERITY", "BLOCKER"],
-      ["DIMENSIONS", "Time + Owner"],
-      ["AUTO VERDICT", "DO NOT START"],
-      ["PENALTY", "−15 pts"],
-    ],
-    previewTitle: "Direct contradiction caught verbatim",
-    previewLine: "Launch “Friday” clashes directly with copy promised “next week”.",
-    highlight: "next week",
-  },
-  {
-    step: "04",
-    label: "Vague Auto-Downgrade",
-    value: "4 caught",
-    giant: "04",
-    giantUnit: "FLAGGED",
-    crumb: "Lexicon Guard",
-    meta: [
-      ["TERMS", "modern, quickly, simple"],
-      ["RULE", "Overlap → Unclear"],
-      ["MULTIPLIER", "0.35 (not 1.0)"],
-      ["LEXICON", "118 EN + Hinglish"],
-      ["BYPASS", "Impossible"],
-      ["STAGE", "Stage 3 TS"],
-    ],
-    previewTitle: "Subjective wording blocked from Confirmed",
-    previewLine: "Claims touching “modern” or “simple” auto-downgrade to Unclear.",
-    highlight: "modern",
-  },
-  {
-    step: "05",
-    label: "Readiness Verdict",
-    value: "20 / 100",
-    giant: "20",
-    giantUnit: "/ 100",
-    crumb: "DO_NOT_START",
-    meta: [
-      ["RAW SUBTOTAL", "35 / 100"],
-      ["CONFLICT", "−15 pts"],
-      ["VERIFIED RATE", "100%"],
-      ["DELIV / FEATS", "10 / 7 pts"],
-      ["TIME / OWNER", "5.25 / 7.5 pts"],
-      ["VERDICT", "DO NOT START"],
-    ],
-    previewTitle: "Exact deterministic brief score",
-    previewLine: "max(0, round(10 + 7 + 5.25 + 7.5 + 5.25 + 0 − 15)) = 20/100",
-    highlight: "20/100",
-  },
-];
 
 const GRAPH_MODES = {
   baseline: {
@@ -272,18 +132,12 @@ export function SumsLabLanding({
   // Scroll progress tracking for 3D morphs, manifesto illumination, 3D-to-flat trace, and stepper
   const heroRef = useRef<HTMLElement | null>(null);
   const manifestRef = useRef<HTMLElement | null>(null);
-  const dimRef = useRef<HTMLElement | null>(null);
-  const traceRef = useRef<HTMLElement | null>(null);
   const pipeRef = useRef<HTMLElement | null>(null);
 
   const [heroProgress, setHeroProgress] = useState(0);
   const [manifestProgress, setManifestProgress] = useState(0);
-  const [dimExplosion, setDimExplosion] = useState(0.7);
-  const [traceFlatProgress, setTraceFlatProgress] = useState(0);
   const [pipeActiveIdx, setPipeActiveIdx] = useState(3);
 
-  const [activeDimId, setActiveDimId] = useState<string | null>(null);
-  const [traceIdx, setTraceIdx] = useState(2); // Default highlights the killer −15 pt conflict!
   const [graphMode, setGraphMode] = useState<"baseline" | "conflict">("conflict");
   const [traceMetricOpen, setTraceMetricOpen] = useState(false);
   const [hoveredCell, setHoveredCell] = useState<number | null>(null);
@@ -310,8 +164,6 @@ export function SumsLabLanding({
         setHeroProgress(hp);
       }
       setManifestProgress(computeProgress(manifestRef.current, 0.9, 0.25));
-      setDimExplosion(0.32 + computeProgress(dimRef.current, 0.95, 0.25) * 0.68);
-      setTraceFlatProgress(computeProgress(traceRef.current, 0.92, 0.25));
 
       const pp = computeProgress(pipeRef.current, 0.92, 0.3);
       setPipeActiveIdx(Math.min(3, Math.floor(pp * 4.2)));
@@ -326,7 +178,6 @@ export function SumsLabLanding({
     };
   }, []);
 
-  const currentTrace = TRACE_LEVELS[traceIdx]!;
   const currentGraph = GRAPH_MODES[graphMode];
 
   const handleRunProof = () => {
@@ -338,11 +189,6 @@ export function SumsLabLanding({
   const scrollToCompiler = () => {
     document.getElementById("compiler")?.scrollIntoView({ behavior: "smooth" });
   };
-
-  // 3D tilt angle untangles smoothly to 0deg flat as user scrolls past #trace
-  const tiltX = (1 - traceFlatProgress) * 11;
-  const tiltY = (1 - traceFlatProgress) * -6;
-  const tiltScale = 0.96 + traceFlatProgress * 0.04;
 
   const manifestWords = [
     "Quira Brief is building the",
@@ -414,10 +260,10 @@ export function SumsLabLanding({
                   <span className="arr" aria-hidden="true">→</span>
                 </button>
                 <a
-                  href="#trace"
+                  href="#dimensions"
                   className="btn bg-[var(--bg)]"
                 >
-                  <span>See Audit Trail</span>
+                  <span>See 6 Dimensions</span>
                 </a>
               </div>
             </div>
@@ -480,243 +326,9 @@ export function SumsLabLanding({
       </section>
 
       {/* ============================================================
-          SECTION 3: #dimensions — 3D 6-Dimension Explosion Scene
+          SECTION 3: #dimensions — Exact SumsLab 4-Layer Exploded Isometric Stack
           ============================================================ */}
-      <section
-        id="dimensions"
-        ref={dimRef}
-        className="border-y border-[var(--line)] bg-[var(--paper)]"
-      >
-        <div className="mx-auto max-w-[1440px] px-6 py-20 lg:px-16 lg:py-24">
-          <div className="mb-10 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-end">
-            <div className="lg:col-span-6">
-              <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
-                02 / 3D Scope Decomposition
-              </div>
-              <h2 className="mt-2 font-[family-name:var(--font-display)] text-[36px] font-normal leading-[1.02] tracking-[-0.02em] sm:text-[52px]">
-                One vague message.<br />Six scored dimensions<span className="text-[var(--acc)]">.</span>
-              </h2>
-            </div>
-            <div className="lg:col-span-4 lg:col-start-9">
-              <p className="lead-bar text-[14px] leading-relaxed text-[var(--ink-2)]">
-                Every request explodes into six weighted axes totaling exactly 100 points. Hover any
-                dimension below to isolate its cluster inside the 3D scene.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-            {/* Left 3 dimensions */}
-            <div className="space-y-3 lg:col-span-3">
-              {DIMENSIONS.slice(0, 3).map((d) => {
-                const isOn = activeDimId === d.id;
-                return (
-                  <div
-                    key={d.id}
-                    onMouseEnter={() => setActiveDimId(d.id)}
-                    onMouseLeave={() => setActiveDimId(null)}
-                    className={`tick bg-[var(--bg)] p-4 transition-colors ${
-                      isOn ? "tick-acc tr-hl" : ""
-                    }`}
-                  >
-                    <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.05em]">
-                      <span className={isOn ? "font-semibold text-[var(--acc)]" : "text-[var(--ink-2)]"}>
-                        {d.label}
-                      </span>
-                      <span className="num font-semibold text-[var(--ink)]">{d.weight}</span>
-                    </div>
-                    <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--ink-2)]">{d.desc}</p>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Center real Three.js exploding polycube */}
-            <div className="dot-grid h-[340px] border border-[var(--line)] bg-[var(--bg)] lg:col-span-6 lg:h-[420px]">
-              <DimensionExplosionCanvas
-                explosionProgress={dimExplosion}
-                activeDimId={activeDimId}
-              />
-            </div>
-
-            {/* Right 3 dimensions */}
-            <div className="space-y-3 lg:col-span-3">
-              {DIMENSIONS.slice(3, 6).map((d) => {
-                const isOn = activeDimId === d.id;
-                return (
-                  <div
-                    key={d.id}
-                    onMouseEnter={() => setActiveDimId(d.id)}
-                    onMouseLeave={() => setActiveDimId(null)}
-                    className={`tick bg-[var(--bg)] p-4 transition-colors ${
-                      isOn ? "tick-acc tr-hl" : ""
-                    }`}
-                  >
-                    <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.05em]">
-                      <span className={isOn ? "font-semibold text-[var(--acc)]" : "text-[var(--ink-2)]"}>
-                        {d.label}
-                      </span>
-                      <span className="num font-semibold text-[var(--ink)]">{d.weight}</span>
-                    </div>
-                    <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--ink-2)]">{d.desc}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============================================================
-          SECTION 4: #trace — 3D-Tilted-to-Flat Interactive Audit Trail
-          ============================================================ */}
-      <section
-        id="trace"
-        ref={traceRef}
-        className="mx-auto max-w-[1440px] px-6 py-24 lg:px-16"
-      >
-        <div className="mb-10 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-end">
-          <div className="lg:col-span-7">
-            <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
-              03 / Interactive Audit Trail
-            </div>
-            <h2 className="mt-2 font-[family-name:var(--font-display)] text-[38px] font-normal leading-[1.0] tracking-[-0.02em] sm:text-[56px]">
-              Every requirement has an address<span className="text-[var(--acc)]">.</span>
-            </h2>
-          </div>
-          <div className="lg:col-span-4 lg:col-start-9">
-            <p className="lead-bar text-[14px] leading-relaxed text-[var(--ink-2)]">
-              Click any of the 5 trace levels below to inspect how Preset 02 moves from raw email
-              to deterministic DO NOT START verdict.
-            </p>
-          </div>
-        </div>
-
-        {/* 3D CSS Rig that flattens smoothly as you scroll into view */}
-        <div style={{ perspective: "1400px" }}>
-          <div
-            className="tr-rig-3d tick bg-[var(--paper)]"
-            style={{
-              transform: `rotateX(${tiltX}deg) rotateY(${tiltY}deg) scale(${tiltScale})`,
-            }}
-          >
-            {/* 48px Breadcrumb Bar */}
-            <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-5 py-2 font-mono text-[11px]">
-              <div className="flex flex-wrap items-center gap-2 uppercase">
-                {TRACE_LEVELS.map((lvl, idx) => (
-                  <button
-                    key={lvl.step}
-                    type="button"
-                    onClick={() => setTraceIdx(idx)}
-                    className={`transition-opacity ${
-                      idx === traceIdx
-                        ? "font-semibold text-[var(--acc)] opacity-100"
-                        : "text-[var(--ink-2)] opacity-45 hover:opacity-100"
-                    }`}
-                  >
-                    {lvl.crumb}
-                    {idx < TRACE_LEVELS.length - 1 && (
-                      <span className="ml-2 text-[var(--ink-3)]">/</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              <span className="num text-[10px] uppercase text-[var(--ink-2)]">
-                LEVEL {currentTrace.step} / 05
-              </span>
-            </div>
-
-            {/* Split Tree + Inspector */}
-            <div className="grid grid-cols-1 lg:grid-cols-12">
-              {/* Left 5-row sliding indicator tree */}
-              <div className="divide-y divide-[var(--line)] border-b border-[var(--line)] lg:col-span-5 lg:border-b-0 lg:border-r">
-                {TRACE_LEVELS.map((lvl, idx) => {
-                  const active = idx === traceIdx;
-                  return (
-                    <button
-                      key={lvl.step}
-                      type="button"
-                      onClick={() => setTraceIdx(idx)}
-                      className={`tr-row flex w-full items-center justify-between px-5 py-5 text-left ${
-                        active ? "tr-hl" : ""
-                      }`}
-                    >
-                      <div className="flex items-center gap-3.5">
-                        <span
-                          className={`font-mono text-[11px] font-semibold ${
-                            active ? "text-[var(--acc)]" : "text-[var(--ink-off)]"
-                          }`}
-                        >
-                          {lvl.step}
-                        </span>
-                        <span className="font-[family-name:var(--font-display)] text-[17px] font-medium text-[var(--ink)]">
-                          {lvl.label}
-                        </span>
-                      </div>
-                      <span className="num font-mono text-[12px] font-semibold text-[var(--ink-2)]">
-                        {lvl.value}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Right giant metric + 6-cell hairline metadata + source row */}
-              <div className="flex flex-col justify-between p-6 lg:col-span-7">
-                <div>
-                  <div className="flex flex-wrap items-baseline gap-3">
-                    <span className="num font-[family-name:var(--font-display)] text-[56px] font-normal leading-none tracking-[-0.03em] text-[var(--ink)] sm:text-[68px]">
-                      {currentTrace.giant}
-                    </span>
-                    <span className="font-mono text-[14px] uppercase text-[var(--acc)]">
-                      {currentTrace.giantUnit}
-                    </span>
-                  </div>
-
-                  {/* 3x2 Hairline Metadata Grid */}
-                  <div className="mt-6 grid grid-cols-2 gap-px border border-[var(--line)] bg-[var(--line)] sm:grid-cols-3">
-                    {currentTrace.meta.map(([k, v]) => (
-                      <div key={k} className="bg-[var(--paper-pure)] px-3.5 py-2.5">
-                        <div className="font-mono text-[9px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
-                          {k}
-                        </div>
-                        <div className="num mt-0.5 truncate font-mono text-[12px] font-semibold text-[var(--ink)]">
-                          {v}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Traced Source Row */}
-                  <div className="dot-grid mt-5 border border-[var(--line)] bg-[var(--paper-pure)] p-4">
-                    <div className="mb-1.5 font-mono text-[10px] uppercase text-[var(--ink-2)]">
-                      {currentTrace.previewTitle}
-                    </div>
-                    <div className="tr-hl px-3 py-2 font-mono text-[13px] text-[var(--ink)]">
-                      {currentTrace.previewLine}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-4">
-                  <span className="font-mono text-[10px] uppercase text-[var(--ink-2)]">
-                    Preset 02 · Contradictory Email
-                  </span>
-                  <button
-                    type="button"
-                    disabled={isStreaming}
-                    onClick={() => onAnalyze(JUDGE_PRESETS[1]!.text)}
-                    className="btn btn--acc"
-                  >
-                    <span>Open in Live Workbench</span>
-                    <span className="arr" aria-hidden="true">→</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <ExplodedDimensionsScene onJumpCompiler={scrollToCompiler} />
 
       {/* ============================================================
           SECTION 5: #pipeline — 4-Stage Convergence Stepper

@@ -48,7 +48,7 @@ html,
 body {
   background: var(--bg);
   color: var(--ink);
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -473,7 +473,560 @@ body {
   overflow: hidden;
 }
 
-/* 3D-tilted to flat CSS rig for #trace section */
+/* Verbatim SumsLab #trace 4-layer exploded isometric stack (orthographic: NO perspective) */
+.sl-scene {
+  position: relative;
+  height: 500vh;
+  background: var(--bg);
+}
+
+.sl-pin {
+  position: sticky;
+  top: 56px;
+  height: calc(100vh - 56px);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sl-stage {
+  position: relative;
+  flex: none;
+  width: 1440px;
+  height: 920px;
+  transform-origin: center center;
+}
+
+.sl-rig {
+  position: absolute;
+  left: 64px;
+  top: 232px;
+  width: 978px;
+  height: 616px;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.sl-ly {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.sl-ly:not(.sl-base) {
+  box-shadow: inset 0 0 0 1px rgba(39, 38, 37, calc(var(--e, 0) * 0.28));
+  background: color-mix(in srgb, var(--paper) calc(var(--e, 0) * 90%), transparent);
+}
+
+.sl-base {
+  --t: var(--ink);
+  background-color: var(--paper);
+}
+
+/* Dot grid fills empty paper of each exploded layer, vanishes when flat */
+.sl-ly::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--ink-3) 1.2px, transparent 1.7px) 10px 10px / 20px 20px;
+  opacity: var(--e, 0);
+}
+
+.sl-tag {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--acc);
+  white-space: nowrap;
+  opacity: var(--e, 0);
+  pointer-events: none;
+}
+
+/* Paper halo knockout so dot grid only shows on empty paper while exploded */
+.sl-ly .sl-top,
+.sl-ly .sl-tree,
+.sl-ly .sl-insp,
+.sl-ly .sl-src,
+.sl-ly .sl-tag {
+  --pp: color-mix(in srgb, var(--paper) calc(var(--e, 0) * 100%), transparent);
+  background-color: var(--pp);
+  box-shadow: 0 0 0 12px var(--pp);
+}
+
+.sl-ly .sl-top {
+  box-shadow: 0 12px 0 0 var(--pp);
+}
+
+.sl-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 48px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ink-2);
+}
+
+.sl-top span {
+  transition: opacity 0.25s ease, color 0.25s ease;
+  white-space: nowrap;
+}
+
+.sl-top span + span::before {
+  content: "/";
+  margin: 0 9px;
+  color: var(--ink-3);
+}
+
+.sl-top span.off {
+  opacity: 0.3;
+}
+
+.sl-top span.cur {
+  color: var(--acc);
+  font-weight: 600;
+}
+
+.sl-split {
+  position: absolute;
+  left: 400px;
+  top: 48px;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+
+.sl-tree {
+  position: absolute;
+  left: 0;
+  top: 48px;
+  width: 400px;
+}
+
+.sl-tree .sl-r {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  column-gap: 12px;
+  align-items: center;
+  width: 100%;
+  height: 94px;
+  padding: 0 20px;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.sl-tree .sl-r:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.sl-tree .sl-r:focus {
+  outline: none;
+}
+
+.sl-tree .sl-r:focus-visible {
+  outline: 1.5px solid var(--acc);
+  outline-offset: -2px;
+}
+
+.sl-tree .sl-n {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+  transition: color 0.3s ease;
+}
+
+.sl-tree .sl-t {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.sl-tree .sl-t small {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--ink-2);
+  letter-spacing: 0;
+}
+
+.sl-tree .sl-v {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: color 0.3s ease;
+}
+
+.sl-tree .sl-r.on .sl-n,
+.sl-tree .sl-r.on .sl-v {
+  color: var(--acc);
+}
+
+.sl-hl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  background: color-mix(in srgb, var(--acc) var(--trace-highlight-strength), transparent);
+  box-shadow: inset 2px 0 0 var(--acc);
+  transition: transform 0.42s cubic-bezier(0.6, 0, 0.2, 1),
+    height 0.42s cubic-bezier(0.6, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+.sl-rig.is-live .sl-ly > * {
+  pointer-events: auto;
+}
+
+.sl-rig.is-live .sl-ly > .sl-tag {
+  pointer-events: none;
+}
+
+.sl-c {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.sl-lk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 920px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.sl-lk path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.sl-lk circle {
+  fill: var(--bg);
+  stroke: var(--ink-2);
+  stroke-width: 1;
+}
+
+.sl-insp {
+  position: absolute;
+  left: 432px;
+  top: 76px;
+  width: 514px;
+}
+
+.sl-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.sl-giant {
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-size: 60px;
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.sl-meta {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.sl-meta div {
+  padding: 12px 8px 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.sl-meta p:first-child {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+
+.sl-meta p:last-child {
+  margin-top: 5px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.sl-src {
+  position: absolute;
+  left: 432px;
+  top: 374px;
+  width: 514px;
+}
+
+.sl-tab-cap {
+  margin-bottom: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.sl-csv {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.sl-csv :is(th, td) {
+  padding: 11px 10px;
+  font: inherit;
+  text-align: left;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+.sl-csv td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sl-csv tr.on :is(th, td) {
+  color: var(--ink);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--acc) 8%, transparent);
+}
+
+.sl-csv tr.on th {
+  box-shadow: inset 2px 0 0 var(--acc);
+}
+
+.sl-side {
+  position: absolute;
+  left: 1072px;
+  top: 232px;
+  width: 304px;
+  pointer-events: none;
+}
+
+.sl-blk {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  will-change: transform, opacity;
+}
+
+.sl-s-num {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--acc);
+}
+
+.sl-s-t {
+  margin-top: 14px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 31px;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.sl-s-p {
+  margin-top: 16px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.sl-s-p strong {
+  font-weight: 600;
+}
+
+/* Finale shrunk window wiring & 140x140 circular orange CTA */
+.sl-io-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 920px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.sl-io-svg path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.1;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.sl-io-svg circle {
+  fill: var(--bg);
+  stroke: var(--ink);
+  stroke-width: 1.1;
+  opacity: 0;
+}
+
+.sl-io-col {
+  position: absolute;
+  width: 280px;
+  pointer-events: none;
+}
+
+.sl-io-h {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+}
+
+.sl-io-i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  transform: translateY(-50%);
+  color: var(--ink);
+}
+
+.sl-go {
+  position: absolute;
+  left: 720px;
+  top: 688px;
+  width: 144px;
+  height: 144px;
+  margin: -72px 0 0 -72px;
+  border-radius: 50%;
+  background: var(--acc);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+  border: 0;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.sl-go:hover {
+  background: var(--ink);
+}
+
+.sl-go-t {
+  position: relative;
+  display: block;
+  height: 36px;
+  width: 112px;
+  overflow: hidden;
+}
+
+.sl-go-a,
+.sl-go-b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  transition: transform 0.45s cubic-bezier(0.6, 0, 0.2, 1);
+}
+
+.sl-go-b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  transform: translateY(110%);
+}
+
+.sl-go:hover .sl-go-a {
+  transform: translateY(-110%);
+}
+
+.sl-go:hover .sl-go-b {
+  transform: none;
+}
+
+@keyframes qb-go-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.52);
+    opacity: 0;
+  }
+}
+
+.sl-go-pulse {
+  position: absolute;
+  left: 720px;
+  top: 688px;
+  width: 144px;
+  height: 144px;
+  margin: -72px 0 0 -72px;
+  border-radius: 50%;
+  border: 1px solid var(--acc);
+  pointer-events: none;
+}
+
+.sl-go-pulse.is-pulsing {
+  animation: qb-go-pulse 1.9s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+
+/* 3D-tilted to flat CSS rig helper */
 .tr-rig-3d {
   transition: transform 0.25s cubic-bezier(0.22, 0.61, 0.36, 1),
     box-shadow 0.25s ease;

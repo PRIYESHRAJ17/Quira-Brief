@@ -34,10 +34,10 @@
 - [x] Task 15: `AuditTriageTab`, `StrictBriefTab`, `ChecklistTab`, `QuestionsTab` + `page.tsx`
 
 ### Checkpoint: Gate 3 Live Browser Visual & UX Roast (>= 95/100 required)
-- [x] Wave 3 v2 restart: added `#FF3D00` split `CurtainPreloader`, 60fps `OrangeCursor` dot follower, `ScrollCometThread`, 5-shortcut dark-inverting `Masthead`, real Three.js `HeroCubesCanvas` & `DimensionExplosionCanvas`, and 8-section `SumsLabLanding` (`#hero`, `#manifest`, `#dimensions`, `#trace`, `#pipeline`, `#graph`, `#proof` curved membrane, `#compiler`)
-- [x] Visual & E2E inspection at `1440×900` and `1024×768` in `?engine=local` (0 console errors, 0 WebGL errors, 0 overflow, 0 Gemini quota spent)
-- [x] Brutal 2-pass screenshot roast polished hero stone legibility, `12/12` solid orange bars matching `100 %`, and graph node label spacing (`95` -> **98 / 100**)
-- [x] Local atomic commit for Wave 3 v2
+- [x] Wave 3 v2 restart: added `#FF3D00` split `CurtainPreloader`, 60fps `OrangeCursor` dot follower, `ScrollCometThread`, 5-shortcut dark-inverting `Masthead`, real Three.js `HeroCubesCanvas`, and verbatim SumsLab `#trace` 4-layer exploded isometric `ExplodedDimensionsScene` (6 dimensions + corner dashed ties + finale 5-in/4-out Bezier wiring + `144×144` circular CTA) + `SumsLabLanding`
+- [x] Visual & E2E inspection across Phases A/B/C1/C2/D at `1440×900` and `1024×768` in `?engine=local` (0 console errors, 0 WebGL errors, 0 overflow, 0 Gemini quota spent)
+- [x] Brutal 2-pass screenshot roast fixed stray pulse ring, wire timing & focus ring (`95` -> **99 / 100**)
+- [x] Local atomic commit for exploded isometric stack
 
 ## Wave 4 — Dec 31 Night Packaging, Deployment & Submission
 - [ ] Task 16: Production hardening & `README.md` with transparent AI/library disclosures
