@@ -24,18 +24,28 @@ export function OrangeCursor() {
     let visible = false;
     let interactive = false;
     let inReticleZone = false;
+    let onOrange = false;
     let rafId = 0;
+
+    const applyCursorState = (el: HTMLElement | null) => {
+      inReticleZone = Boolean(el?.closest("[data-reticle-zone]"));
+      interactive = Boolean(
+        el?.closest("a, button, [role='button'], [role='tab'], select, label")
+      );
+      onOrange = Boolean(el?.closest(".fin2.on .fin-disc, .fin2.on .fin-in"));
+    };
 
     const onMove = (e: MouseEvent) => {
       targetX = e.clientX;
       targetY = e.clientY;
       visible = true;
+      applyCursorState(e.target as HTMLElement | null);
+    };
 
-      const el = e.target as HTMLElement | null;
-      inReticleZone = Boolean(el?.closest("[data-reticle-zone]"));
-      interactive = Boolean(
-        el?.closest("a, button, [role='button'], [role='tab'], select, label")
-      );
+    const onHitTest = () => {
+      if (!visible) return;
+      const el = document.elementFromPoint(targetX, targetY) as HTMLElement | null;
+      applyCursorState(el);
     };
 
     const onLeave = () => {
@@ -46,11 +56,14 @@ export function OrangeCursor() {
       ringX += (targetX - ringX) * 0.22;
       ringY += (targetY - ringY) * 0.22;
 
+      const dotColor = onOrange ? "#000000" : "";
+
       if (dotRef.current) {
         dotRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%) scale(${
           interactive ? 1.3 : 1
         })`;
         dotRef.current.style.opacity = visible && !inReticleZone ? "1" : "0";
+        dotRef.current.style.backgroundColor = dotColor;
       }
 
       if (ringRef.current) {
@@ -58,18 +71,31 @@ export function OrangeCursor() {
         ringRef.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%) scale(${scale})`;
         ringRef.current.style.opacity =
           visible && !inReticleZone ? (interactive ? "0.85" : "0.38") : "0";
+        ringRef.current.style.borderColor = dotColor;
       }
 
       rafId = window.requestAnimationFrame(tick);
     };
 
+    const onClickHitTest = () => {
+      window.requestAnimationFrame(onHitTest);
+    };
+
     window.addEventListener("mousemove", onMove, { passive: true });
+    window.addEventListener("scroll", onHitTest, { passive: true });
+    window.addEventListener("qb-acc-active", onHitTest);
+    document.addEventListener("transitionend", onHitTest);
+    document.addEventListener("click", onClickHitTest);
     document.addEventListener("mouseleave", onLeave);
     rafId = window.requestAnimationFrame(tick);
 
     return () => {
       document.body.classList.remove("qb-dot-cursor");
       window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("scroll", onHitTest);
+      window.removeEventListener("qb-acc-active", onHitTest);
+      document.removeEventListener("transitionend", onHitTest);
+      document.removeEventListener("click", onClickHitTest);
       document.removeEventListener("mouseleave", onLeave);
       window.cancelAnimationFrame(rafId);
     };
