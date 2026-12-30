@@ -1,9 +1,13 @@
 "use client";
 
+import { useCallback } from "react";
 import { useBriefWorkbench, type WorkbenchTab } from "@/hooks/useBriefWorkbench";
 import { formatBriefAsMarkdown, rehydrateText } from "@/lib/firewall";
-import { Masthead } from "@/components/Masthead";
-import { AtelierIntake } from "@/components/AtelierIntake";
+import { CurtainPreloader } from "@/components/CurtainPreloader";
+import { OrangeCursor } from "@/components/OrangeCursor";
+import { ScrollCometThread } from "@/components/ScrollCometThread";
+import { Masthead, type LandingSectionId } from "@/components/Masthead";
+import { SumsLabLanding } from "@/components/SumsLabLanding";
 import { DarkMatrixBand } from "@/components/DarkMatrixBand";
 import { TelemetryRail } from "@/components/TelemetryRail";
 import { SourceProofPane } from "@/components/SourceProofPane";
@@ -20,6 +24,24 @@ import {
 export default function HomePage() {
   const wb = useBriefWorkbench();
 
+  const handleNavigateSection = useCallback(
+    (sectionId: LandingSectionId) => {
+      if (wb.view !== "intake") {
+        wb.returnToIntake();
+        window.setTimeout(() => {
+          const target = document.getElementById(sectionId);
+          if (target) target.scrollIntoView({ behavior: "smooth" });
+          else window.scrollTo({ top: 0, behavior: "smooth" });
+        }, 60);
+        return;
+      }
+      const target = document.getElementById(sectionId);
+      if (target) target.scrollIntoView({ behavior: "smooth" });
+      else window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [wb]
+  );
+
   const handleExportMarkdown = async () => {
     if (!wb.activeSession || !wb.compiledArtifacts) return;
     let md = formatBriefAsMarkdown(wb.activeSession, wb.compiledArtifacts, false);
@@ -30,7 +52,6 @@ export default function HomePage() {
       await navigator.clipboard.writeText(md);
       wb.showToast("Exported full brief Markdown to clipboard");
     } catch {
-      // Fallback download if clipboard permission denied
       const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -42,7 +63,13 @@ export default function HomePage() {
     }
   };
 
-  const tabItems: Array<{ id: WorkbenchTab; num: string; label: string; shortLabel: string; badge?: number }> = [
+  const tabItems: Array<{
+    id: WorkbenchTab;
+    num: string;
+    label: string;
+    shortLabel: string;
+    badge?: number;
+  }> = [
     {
       id: "triage",
       num: "01",
@@ -76,22 +103,30 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+      {/* SumsLab Signature Opening Curtain + Orange Dot Pointer */}
+      <CurtainPreloader />
+      <OrangeCursor />
+
       <Masthead
         view={wb.view}
         hasActiveSession={Boolean(wb.activeSession)}
         savedCount={wb.savedSessions.length}
-        onGoIntake={wb.returnToIntake}
+        onNavigateSection={handleNavigateSection}
         onGoWorkbench={() => {
-          if (wb.activeSession) wb.setView("workbench");
+          if (wb.activeSession) {
+            wb.setView("workbench");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
         }}
-        onOpenProof={() => wb.setIsProofModalOpen(true)}
         onOpenSessions={() => wb.setIsSessionsDrawerOpen(true)}
         onPrivacyWipe={() => void wb.wipePrivacyData()}
       />
 
+      {wb.view === "intake" && <ScrollCometThread />}
+
       <main>
         {wb.view === "intake" || !wb.activeSession || !wb.compiledArtifacts ? (
-          <AtelierIntake
+          <SumsLabLanding
             rawInput={wb.rawInput}
             onChangeInput={wb.setRawInput}
             piiShieldEnabled={wb.piiShieldEnabled}
@@ -108,25 +143,26 @@ export default function HomePage() {
             onOpenPayload={() => wb.setIsPayloadModalOpen(true)}
           />
         ) : (
-          <div className="w-full">
-            <DarkMatrixBand
-              readiness={wb.activeSession.readiness}
-              hoveredLiftPoints={wb.hoveredLiftPoints}
-              selectedDimension={wb.selectedDimension}
-              onSelectDimension={wb.setSelectedDimension}
-            />
+          <div className="w-full pt-14">
+            <div data-dark-band="true">
+              <DarkMatrixBand
+                readiness={wb.activeSession.readiness}
+                hoveredLiftPoints={wb.hoveredLiftPoints}
+                selectedDimension={wb.selectedDimension}
+                onSelectDimension={wb.setSelectedDimension}
+              />
+            </div>
 
             <TelemetryRail
               session={wb.activeSession}
               onOpenPayload={() => wb.setIsPayloadModalOpen(true)}
               onOpenProof={() => wb.setIsProofModalOpen(true)}
               onExportMarkdown={() => void handleExportMarkdown()}
-              onNewBrief={wb.returnToIntake}
+              onNewBrief={() => handleNavigateSection("compiler")}
             />
 
             <section className="mx-auto max-w-[1440px] px-6 py-8 lg:px-16">
               <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-                {/* Left 5 Columns: Source Proof Ledger */}
                 <div className="lg:col-span-5 lg:sticky lg:top-[72px]">
                   <SourceProofPane
                     session={wb.activeSession}
@@ -136,9 +172,7 @@ export default function HomePage() {
                   />
                 </div>
 
-                {/* Right 7 Columns: 4-Tab Reactive Workbench */}
                 <div className="lg:col-span-7">
-                  {/* Tab Bar */}
                   <div
                     role="tablist"
                     aria-label="Brief Workbench Tabs"
@@ -153,7 +187,7 @@ export default function HomePage() {
                           type="button"
                           aria-selected={active}
                           onClick={() => wb.setActiveTab(tab.id)}
-                          className={`relative -mb-[1px] inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-3 py-3 font-mono text-[11px] uppercase tracking-[0.04em] whitespace-nowrap transition-colors xl:px-4 ${
+                          className={`relative -mb-[1px] inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-3 font-mono text-[11px] uppercase tracking-[0.04em] whitespace-nowrap transition-colors xl:px-4 ${
                             active
                               ? "border-[var(--acc)] bg-[var(--paper)] font-semibold text-[var(--ink)]"
                               : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"
@@ -221,14 +255,29 @@ export default function HomePage() {
         )}
       </main>
 
-      {/* Modals & Drawers */}
       <PayloadInspectorModal
         open={wb.isPayloadModalOpen}
         onClose={() => wb.setIsPayloadModalOpen(false)}
-        rawText={wb.view === "workbench" && wb.activeSession ? wb.activeSession.rawSource : wb.livePreview.normalized.text}
-        maskedText={wb.view === "workbench" && wb.activeSession ? wb.activeSession.maskedSource : wb.livePreview.pii.maskedText}
-        piiShieldEnabled={wb.view === "workbench" && wb.activeSession ? wb.activeSession.piiShieldEnabled : wb.piiShieldEnabled}
-        piiMap={wb.view === "workbench" && wb.activeSession ? wb.activeSession.piiMap : wb.livePreview.pii.piiMap}
+        rawText={
+          wb.view === "workbench" && wb.activeSession
+            ? wb.activeSession.rawSource
+            : wb.livePreview.normalized.text
+        }
+        maskedText={
+          wb.view === "workbench" && wb.activeSession
+            ? wb.activeSession.maskedSource
+            : wb.livePreview.pii.maskedText
+        }
+        piiShieldEnabled={
+          wb.view === "workbench" && wb.activeSession
+            ? wb.activeSession.piiShieldEnabled
+            : wb.piiShieldEnabled
+        }
+        piiMap={
+          wb.view === "workbench" && wb.activeSession
+            ? wb.activeSession.piiMap
+            : wb.livePreview.pii.piiMap
+        }
         forceHeuristic={wb.engineMode === "local"}
       />
 
@@ -247,7 +296,6 @@ export default function HomePage() {
         onWipeAll={() => void wb.wipePrivacyData()}
       />
 
-      {/* Crisp Architectural Toast */}
       {wb.toastMessage && (
         <div
           role="status"
