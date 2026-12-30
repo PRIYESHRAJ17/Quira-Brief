@@ -193,7 +193,7 @@ export function FinaleAccessScene({
           </div>
 
           <div className="font-mono text-[11px] font-normal uppercase tracking-[0.05em] text-[var(--dark-2)]">
-            Team Knight Rebels · Local-first IndexedDB · Round 2 Build
+            Team Knight Rebels
           </div>
         </div>
       </footer>
