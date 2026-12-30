@@ -54,7 +54,7 @@ export function Masthead({
       );
       const overDark = darkBands.some((el) => {
         const rect = el.getBoundingClientRect();
-        return rect.top <= 42 && rect.bottom >= 28;
+        return rect.top <= 56 && rect.bottom >= 12;
       });
       setIsOverDark(overDark);
 

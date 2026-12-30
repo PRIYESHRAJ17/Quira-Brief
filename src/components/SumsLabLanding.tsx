@@ -3,19 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
-  CheckCircle2,
   Eye,
   ShieldCheck,
   ShieldOff,
-  XCircle,
 } from "lucide-react";
 import { JUDGE_PRESETS } from "@/data/presets";
 import type { EngineMode, PipelineStageState } from "@/hooks/useBriefWorkbench";
-import { runAllProofBenchTests, type ProofBenchResult } from "@/lib/firewall";
 import { HeroCubesCanvas } from "@/components/three/HeroCubesCanvas";
 import { ExplodedDimensionsScene } from "@/components/ExplodedDimensionsScene";
 import { PipelineStepperScene } from "@/components/PipelineStepperScene";
 import { AskGraphScene } from "@/components/AskGraphScene";
+import { ArchMembraneScene } from "@/components/ArchMembraneScene";
+import { ProofDarkScene } from "@/components/ProofDarkScene";
 
 const SCRAMBLE_CHARS = "=÷×~:-+/<>";
 
@@ -105,12 +104,6 @@ export function SumsLabLanding({
   const [heroProgress, setHeroProgress] = useState(0);
   const [manifestProgress, setManifestProgress] = useState(0);
 
-  const [traceMetricOpen, setTraceMetricOpen] = useState(false);
-  const [hoveredCell, setHoveredCell] = useState<number | null>(null);
-
-  const [proofResults, setProofResults] = useState<ProofBenchResult[] | null>(null);
-  const [expandedProofId, setExpandedProofId] = useState<string | null>(null);
-
   const scrambledLine = useScrambleText("verified briefs", true);
 
   useEffect(() => {
@@ -140,12 +133,6 @@ export function SumsLabLanding({
       window.removeEventListener("resize", onScroll);
     };
   }, []);
-
-  const handleRunProof = () => {
-    const res = runAllProofBenchTests();
-    setProofResults(res);
-    setExpandedProofId(res[0]?.id ?? null);
-  };
 
   const scrollToCompiler = () => {
     document.getElementById("compiler")?.scrollIntoView({ behavior: "smooth" });
@@ -302,227 +289,14 @@ export function SumsLabLanding({
       <AskGraphScene onJumpCompiler={scrollToCompiler} />
 
       {/* ============================================================
-          CURVED MEMBRANE TRANSITION (Light #E6E4DF -> Dark #272625)
+          SECTION 6.5: #arch — Exact SumsLab Elastic Dark Membrane & 32-Cube 3D Morph
           ============================================================ */}
-      <div className="relative h-14 w-full overflow-hidden bg-[var(--bg)]" aria-hidden="true">
-        <svg
-          viewBox="0 0 1440 56"
-          preserveAspectRatio="none"
-          className="block h-full w-full"
-        >
-          <path d="M 0 56 Q 720 -18 1440 56 L 1440 56 L 0 56 Z" fill="#272625" />
-        </svg>
-        <div className="absolute left-1/2 top-5 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-[var(--acc)]">
-          <span className="pulse-ring absolute inset-0 rounded-full border border-[var(--acc)]" />
-        </div>
-      </div>
+      <ArchMembraneScene />
 
       {/* ============================================================
-          SECTION 7: #proof — Dark #272625 Proof Metrics & Self-Test Bench
+          SECTION 7: #proof — Exact SumsLab Dark Scroll-Threaded Metrics & Quotes
           ============================================================ */}
-      <section
-        id="proof"
-        data-dark-band="true"
-        className="dark w-full bg-[var(--dark)] text-[var(--dark-ink)]"
-      >
-        <div className="mx-auto max-w-[1440px] px-6 py-20 lg:px-16">
-          <div className="mb-14 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-end">
-            <div className="lg:col-span-7">
-              <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--dark-2)]">
-                05 / Deterministic Proof
-              </div>
-              <h2 className="mt-2 font-[family-name:var(--font-display)] text-[40px] font-normal leading-[0.98] tracking-[-0.02em] sm:text-[56px]">
-                Every claim here<br />has a source<span className="text-[var(--acc)]">.</span>
-              </h2>
-            </div>
-            <div className="lg:col-span-4 lg:col-start-9">
-              <p className="lead-bar text-[14px] leading-relaxed text-[var(--dark-2)]">
-                Don&apos;t trust AI to grade itself. Inspect our live verification matrix and run
-                3 pure-TS red-team proofs directly in your browser.
-              </p>
-            </div>
-          </div>
-
-          {/* Metric Row 1: 100% Verbatim Quote Rate */}
-          <div className="grid grid-cols-1 items-center gap-8 border-t border-[var(--dark-line)] py-10 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <div className="num font-[family-name:var(--font-display)] text-[56px] leading-none text-[var(--dark-ink)]">
-                100 %
-              </div>
-              <p className="mt-2 text-[14px] text-[var(--dark-ink-2)]">
-                of confirmed claims anchored to exact character offsets.
-              </p>
-              <button
-                type="button"
-                onClick={() => setTraceMetricOpen((v) => !v)}
-                className="mt-3 font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--dark-2)] hover:text-[var(--acc)]"
-              >
-                Firewall trace · 3 tiers {traceMetricOpen ? "↓" : "→"}
-              </button>
-              <div className={`trace-expand ${traceMetricOpen ? "is-open" : ""}`}>
-                <div>
-                  <div className="mt-3 space-y-1.5 border border-[var(--dark-line)] p-3 font-mono text-[11px] text-[var(--dark-2)]">
-                    <div className="flex justify-between">
-                      <span>TIER 1</span>
-                      <span className="text-[var(--dark-ink)]">Exact substring match</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>TIER 2</span>
-                      <span className="text-[var(--dark-ink)]">Normalized offset map-back</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>TIER 3</span>
-                      <span className="text-[var(--acc)]">Hard block → audit.blockedClaims[]</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="hidden items-center justify-center lg:col-span-1 lg:flex">
-              <span className="h-2.5 w-2.5 rounded-full bg-[var(--acc)]" />
-            </div>
-            <div className="grid grid-cols-6 gap-2 sm:grid-cols-12 lg:col-span-6">
-              {Array.from({ length: 12 }).map((_, i) => (
-                <div
-                  key={i}
-                  title={`Tier check ${i + 1}/12 — verified verbatim`}
-                  className="h-16 border border-[var(--acc)] bg-[var(--acc)]"
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Metric Row 2: 118-Term Lexicon 100-Cell .pf-flows Matrix */}
-          <div className="grid grid-cols-1 items-center gap-8 border-t border-[var(--dark-line)] py-10 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <div className="num font-[family-name:var(--font-display)] text-[56px] leading-none text-[var(--dark-ink)]">
-                118
-              </div>
-              <p className="mt-2 text-[14px] text-[var(--dark-ink-2)]">
-                English + Hinglish vague terms caught before they become rework.
-              </p>
-              <div className="mt-2 font-mono text-[11px] uppercase text-[var(--dark-2)]">
-                {hoveredCell !== null
-                  ? `Cell #${hoveredCell + 1}: ${hoveredCell < 98 ? "Caught deterministically" : "Human review queue"}`
-                  : "Hover any cell · 98 caught / 2 human review"}
-              </div>
-            </div>
-            <div className="hidden items-center justify-center lg:col-span-1 lg:flex">
-              <span className="h-2.5 w-2.5 rounded-full bg-[var(--acc)]" />
-            </div>
-            <div className="lg:col-span-6">
-              <div className="grid grid-cols-10 gap-1 sm:grid-cols-20 lg:grid-cols-25">
-                {Array.from({ length: 100 }).map((_, idx) => {
-                  const isOrange = idx < 98;
-                  return (
-                    <div
-                      key={idx}
-                      onMouseEnter={() => setHoveredCell(idx)}
-                      onMouseLeave={() => setHoveredCell(null)}
-                      className={`aspect-square transition-transform hover:scale-125 ${
-                        isOrange
-                          ? "bg-[var(--acc)]"
-                          : "border border-[var(--dark-ink)] bg-transparent"
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Metric Row 3: Live Firewall Proof Bench */}
-          <div className="grid grid-cols-1 items-start gap-8 border-t border-[var(--dark-line)] py-10 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <div className="num font-[family-name:var(--font-display)] text-[56px] leading-none text-[var(--dark-ink)]">
-                &lt;15 ms
-              </div>
-              <p className="mt-2 text-[14px] text-[var(--dark-ink-2)]">
-                Pure-TypeScript self-test suite — zero Gemini quota consumed.
-              </p>
-              <div className="mt-6 flex flex-wrap items-center gap-4">
-                <button type="button" onClick={handleRunProof} className="btn btn--acc">
-                  <span>{proofResults ? "Re-run Firewall Proof" : "Run Firewall Proof"}</span>
-                  <span className="arr" aria-hidden="true">→</span>
-                </button>
-                {proofResults && (
-                  <span className="num font-mono text-[12px] uppercase text-[var(--acc)]">
-                    {proofResults.filter((r) => r.passed).length}/{proofResults.length} PASSED
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="hidden items-center justify-center pt-5 lg:col-span-1 lg:flex">
-              <span className="h-2.5 w-2.5 rounded-full bg-[var(--acc)]" />
-            </div>
-            <div className="lg:col-span-6">
-              {!proofResults ? (
-                <div className="dot-grid-dark tick p-6">
-                  <div className="divide-y divide-[var(--dark-line)] font-mono text-[12px]">
-                    {[
-                      ["01", "Fake-Quote Injection", "Blocks unanchored LLM claims"],
-                      ["02", "Vague-Term Smuggling", "Auto-downgrades vague overlaps"],
-                      ["03", "Local PII Roundtrip", "Zero leaks + exact restore"],
-                    ].map(([idx, name, desc]) => (
-                      <div key={idx} className="flex items-center justify-between gap-2 py-3">
-                        <span className="text-[var(--dark-ink)]">
-                          <span className="mr-3 text-[var(--dark-2)]">{idx}</span>
-                          {name}
-                        </span>
-                        <span className="hidden text-[11px] text-[var(--dark-2)] sm:inline">{desc}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {proofResults.map((r, idx) => {
-                    const isOpen = expandedProofId === r.id;
-                    return (
-                      <div key={r.id} className="tick bg-[rgba(224,222,215,0.03)]">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedProofId(isOpen ? null : r.id)}
-                          className="flex w-full items-center justify-between gap-3 p-4 text-left"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            {r.passed ? (
-                              <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--acc)]" />
-                            ) : (
-                              <XCircle className="h-4 w-4 shrink-0 text-red-400" />
-                            )}
-                            <span className="font-mono text-[11px] text-[var(--dark-2)]">
-                              0{idx + 1}
-                            </span>
-                            <span className="font-sans text-[14px] font-semibold text-[var(--dark-ink)]">
-                              {r.title}
-                            </span>
-                          </div>
-                          <span className="num font-mono text-[11px] uppercase text-[var(--acc)]">
-                            {r.passed ? "PASS" : "FAIL"} · {r.durationMs}ms {isOpen ? "−" : "+"}
-                          </span>
-                        </button>
-                        <div className={`trace-expand ${isOpen ? "is-open" : ""}`}>
-                          <div>
-                            <div className="border-t border-[var(--dark-line)] px-4 pb-4 pt-3">
-                              <p className="text-[13px] text-[var(--dark-ink-2)]">{r.summary}</p>
-                              <div className="mt-2.5 space-y-1 font-mono text-[11px] text-[var(--dark-2)]">
-                                {r.proofDetail.map((line, i) => (
-                                  <div key={i}>› {line}</div>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
+      <ProofDarkScene />
 
       {/* ============================================================
           SECTION 8: #compiler — Live Brief Compiler Studio & 5 Presets
