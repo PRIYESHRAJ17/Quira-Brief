@@ -17,11 +17,13 @@
 - [x] Local atomic commit for Wave 0 & Wave 1
 
 ## Wave 2 — Dual-Agent Gemini SSE API
-- [ ] Task 08: Implement `src/lib/ai/gemini-client.ts` (Zod JSON schema, XML fence, fallback)
-- [ ] Task 09: Implement `src/app/api/analyze/route.ts` (SSE streaming + server-side firewall)
+- [x] Task 08: Implement `src/lib/ai/gemini-client.ts` (Zod JSON schema, XML fence, fallback)
+- [x] Task 09: Implement `src/app/api/analyze/route.ts` (SSE streaming + server-side firewall)
 
-### Checkpoint: Gate 2 Brutal Roast
-- [ ] Live SSE stream verified across all 5 presets + injection + offline fallback
+### Checkpoint: Gate 2 Brutal Roast (>= 95/100 required)
+- [x] Live SSE stream verified across all 5 presets + injection + offline fallback + truncation + DoS/validation guards
+- [x] Brutal 2-pass audit fixed 7 real issues (`88` -> **97 / 100**; 67/67 Vitest passing, `tsc` 0 errors, `next build` clean)
+- [x] Local atomic commit for Wave 2
 
 ## Wave 3 — SumsLab-Grade Architectural Frontend (All 10 Superpowers)
 - [ ] Task 10: SumsLab design tokens, `.tick` marks, fonts (`Space Grotesk`, `Inter`, `JetBrains Mono`)
