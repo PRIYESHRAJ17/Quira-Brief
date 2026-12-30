@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -136,8 +136,19 @@ export function ArchMembraneScene() {
   const tagRef = useRef<HTMLDivElement | null>(null);
   const tagBRef = useRef<HTMLElement | null>(null);
   const tagSRef = useRef<HTMLElement | null>(null);
+  const [desktopActive, setDesktopActive] = useState(false);
+
+  // Only spin up the desktop membrane + Three.js 32-cube WebGL context on >= 768px
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setDesktopActive(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
+    if (!desktopActive) return;
     const scene = sceneRef.current;
     const stage = stageRef.current;
     const panel = panelRef.current;
@@ -975,7 +986,7 @@ export function ArchMembraneScene() {
       window.removeEventListener("resize", applyScale);
       dispose3d?.();
     };
-  }, []);
+  }, [desktopActive]);
 
   const renderSplitChars = (word: string) =>
     [...word].map((ch, i) => (

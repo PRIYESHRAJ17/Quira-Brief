@@ -470,6 +470,16 @@ export function AskGraphScene({ onJumpCompiler }: AskGraphSceneProps) {
 
   // Mobile fallback state (< 768px)
   const [mobileTab, setMobileTab] = useState(0);
+  const [desktopActive, setDesktopActive] = useState(false);
+
+  // Only run heavy desktop rAF/scroll choreography on >= 768px
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setDesktopActive(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   // Refs holding mutable imperative engine state so rAF runs at pure 60fps with zero React re-renders
   const stateRef = useRef<{
@@ -503,6 +513,7 @@ export function AskGraphScene({ onJumpCompiler }: AskGraphSceneProps) {
   });
 
   useEffect(() => {
+    if (!desktopActive) return;
     const scene = sceneRef.current;
     const stage = stageRef.current;
     const chat = chatRef.current;
@@ -985,7 +996,7 @@ export function AskGraphScene({ onJumpCompiler }: AskGraphSceneProps) {
       window.removeEventListener("resize", applyScale);
       cleanups.forEach((fn) => fn());
     };
-  }, []);
+  }, [desktopActive]);
 
   const handleReplayTab = (idx: number) => {
     const S = stateRef.current;

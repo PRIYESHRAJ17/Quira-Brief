@@ -231,22 +231,34 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
   const ringRef = useRef<HTMLDivElement | null>(null);
 
   const [activeIdx, setActiveIdx] = useState(0);
+  const [desktopActive, setDesktopActive] = useState(false);
   const manualRef = useRef<{ i: number; step: number } | null>(null);
   const tposRef = useRef(0);
   const curRef = useRef(0);
 
+  // Only run heavy desktop scroll/orthographic choreography on >= 768px
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setDesktopActive(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
   // Sync sliding vermilion highlight bar whenever activeIdx changes
   useEffect(() => {
+    if (!desktopActive) return;
     const row = rowRefs.current[activeIdx];
     const hl = hlRef.current;
     if (row && hl) {
       hl.style.transform = `translateY(${row.offsetTop}px)`;
       hl.style.height = `${row.offsetHeight}px`;
     }
-  }, [activeIdx]);
+  }, [activeIdx, desktopActive]);
 
   // Responsive orthographic stage scaling + verbatim SumsLab scroll choreography
   useEffect(() => {
+    if (!desktopActive) return;
     const scene = sceneRef.current;
     const stage = stageRef.current;
     const rig = rigRef.current;
@@ -453,7 +465,7 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", onResize);
     };
-  }, []);
+  }, [desktopActive]);
 
   const current = DIM_ITEMS[activeIdx]!;
 
@@ -793,8 +805,8 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
           Every requirement<br />has an address<span className="text-[var(--acc)]">.</span>
         </h2>
 
-        {/* Horizontal Dimension Picker */}
-        <div className="-mx-5 mt-6 flex gap-2 overflow-x-auto px-5 pb-2">
+        {/* Compact 2×3 Dimension Picker — all 6 visible at once, zero scrollbar */}
+        <div className="mt-6 grid grid-cols-2 gap-2">
           {DIM_ITEMS.map((item, idx) => {
             const active = idx === activeIdx;
             return (
@@ -802,16 +814,21 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
                 key={item.num}
                 type="button"
                 onClick={() => handleRowClick(idx)}
-                className={`shrink-0 border px-3 py-2 font-mono text-[11px] uppercase tracking-[0.04em] whitespace-nowrap transition-colors ${
+                className={`flex items-center justify-between gap-2 border px-3 py-2.5 text-left font-mono text-[11px] uppercase tracking-[0.04em] transition-colors ${
                   active
                     ? "border-[var(--acc)] bg-[var(--ink)] text-[var(--paper)]"
                     : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink-2)]"
                 }`}
               >
-                <span className={active ? "text-[var(--acc)]" : "text-[var(--ink-off)]"}>
-                  {item.num}
-                </span>{" "}
-                {item.label}
+                <span className="min-w-0">
+                  <span className={`mr-1.5 ${active ? "text-[var(--acc)]" : "text-[var(--ink-off)]"}`}>
+                    {item.num}
+                  </span>
+                  {item.label}
+                </span>
+                <span className={`shrink-0 text-[10px] ${active ? "text-[var(--paper)]/70" : "text-[var(--ink-off)]"}`}>
+                  {item.weight}
+                </span>
               </button>
             );
           })}
@@ -866,15 +883,15 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
               {current.rows.map(([rk, rv, rs, hl]) => (
                 <div
                   key={`${rk}-${rv}`}
-                  className={`flex items-center justify-between gap-2 px-3 py-2.5 ${
+                  className={`flex items-start justify-between gap-3 px-3 py-2.5 leading-snug ${
                     hl ? "bg-[color-mix(in_srgb,var(--acc)_8%,transparent)] font-semibold text-[var(--ink)]" : "text-[var(--ink-2)]"
                   }`}
                 >
-                  <div className="min-w-0 truncate">
-                    <span className="mr-2 text-[var(--acc)]">{rk}</span>
-                    {rv}
+                  <div className="flex min-w-0 items-start gap-2">
+                    <span className="shrink-0 text-[var(--acc)]">{rk}</span>
+                    <span className="break-words">{rv}</span>
                   </div>
-                  <span className="shrink-0">{rs}</span>
+                  <span className="shrink-0 text-right">{rs}</span>
                 </div>
               ))}
             </div>

@@ -48,6 +48,19 @@ export function Masthead({
   const [activeSection, setActiveSection] = useState<LandingSectionId>("hero");
   const [isOverDark, setIsOverDark] = useState(false);
   const [isAccHidden, setIsAccHidden] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const closeOnDesktop = () => {
+      if (window.innerWidth >= 768) setMobileMenuOpen(false);
+    };
+    window.addEventListener("resize", closeOnDesktop);
+    return () => window.removeEventListener("resize", closeOnDesktop);
+  }, []);
+
+  useEffect(() => {
+    if (isAccHidden) setMobileMenuOpen(false);
+  }, [isAccHidden]);
 
   useEffect(() => {
     const onAccEvent = (e: Event) => {
@@ -188,8 +201,83 @@ export function Masthead({
               <span className="arr" aria-hidden="true">→</span>
             </button>
           )}
+
+          {/* Mobile-only navigation drawer toggle (< 768px) */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="btn--ghost inline-flex md:hidden"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="qb-mobile-nav"
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+          >
+            [ {mobileMenuOpen ? "CLOSE" : "MENU"} ]
+          </button>
         </div>
       </div>
+
+      {/* Mobile-only dropdown navigation drawer (< 768px) */}
+      {mobileMenuOpen && (
+        <div
+          id="qb-mobile-nav"
+          className={`border-b px-5 py-4 md:hidden ${
+            isOverDark
+              ? "border-[var(--dark-line)] bg-[var(--dark)] text-[var(--dark-ink)]"
+              : "border-[var(--line)] bg-[var(--bg)] text-[var(--ink)]"
+          }`}
+        >
+          <nav className="flex flex-col divide-y divide-current/10" aria-label="Mobile Navigation">
+            {NAV_SHORTCUTS.map((item, idx) => {
+              const isActive = view === "intake" && activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onNavigateSection(item.id);
+                  }}
+                  className="flex items-center justify-between py-3 text-left font-[family-name:var(--font-display)] text-[18px] font-normal transition-colors"
+                >
+                  <span className={isActive ? "text-[var(--acc)]" : ""}>{item.label}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.06em] opacity-50">
+                    0{idx + 1}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div
+            className={`mt-3 flex items-center justify-between gap-3 border-t pt-3 ${
+              isOverDark ? "border-[var(--dark-line)]" : "border-[var(--line)]"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenSessions();
+              }}
+              className="btn--ghost inline-flex"
+            >
+              [ SESSIONS <span className="num text-[var(--acc)]">{savedCount}</span> ]
+            </button>
+            {savedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onPrivacyWipe();
+                }}
+                className="btn--ghost inline-flex"
+              >
+                [ WIPE ]
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 }

@@ -113,6 +113,17 @@ export function ProofDarkScene() {
   const [pickedKey, setPickedKey] = useState<string | null>(null);
   const [proofResults, setProofResults] = useState<ProofBenchResult[] | null>(null);
   const [mobileProofOpen, setMobileProofOpen] = useState(false);
+  const [mobileCellIdx, setMobileCellIdx] = useState<number | null>(null);
+  const [desktopActive, setDesktopActive] = useState(false);
+
+  // Only run heavy desktop scroll/animation loop on >= 768px
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setDesktopActive(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const handleRunProof = () => {
     const res = runAllProofBenchTests();
@@ -134,6 +145,7 @@ export function ProofDarkScene() {
 
   // Scroll-driven thread, reveals, cell animations & word-by-word quote lighting
   useEffect(() => {
+    if (!desktopActive) return;
     const outer = outerRef.current;
     const wrap = wrapRef.current;
     const intro = introRef.current;
@@ -272,7 +284,7 @@ export function ProofDarkScene() {
       window.removeEventListener("scroll", hideTag);
       window.removeEventListener("resize", applyScale);
     };
-  }, []);
+  }, [desktopActive]);
 
   const toggleFig = (idx: number) => {
     setOpenFigs((prev) => {
@@ -817,18 +829,47 @@ export function ProofDarkScene() {
               of vague phrases &amp; hidden traps caught deterministically.
             </p>
             <div className="mt-4 grid grid-cols-10 gap-1">
-              {Array.from({ length: 100 }).map((_, i) => (
-                <div
-                  key={i}
-                  className={`aspect-square ${
-                    FLOW_QUEUE.has(i) ? "border border-[var(--dark-ink)]" : "bg-[var(--acc)]"
-                  }`}
-                />
-              ))}
+              {Array.from({ length: 100 }).map((_, i) => {
+                const isQueue = FLOW_QUEUE.has(i);
+                const isSelected = mobileCellIdx === i;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={
+                      isQueue
+                        ? `Cell ${i + 1}: flagged for human review`
+                        : `Cell ${i + 1}: vague term ${VAGUE_TERMS[i % VAGUE_TERMS.length]}`
+                    }
+                    aria-pressed={isSelected}
+                    onClick={() => setMobileCellIdx((prev) => (prev === i ? null : i))}
+                    className={`aspect-square transition-transform ${
+                      isQueue ? "border border-[var(--dark-ink)] bg-transparent" : "bg-[var(--acc)]"
+                    } ${isSelected ? "scale-110 ring-2 ring-[var(--dark-ink)]" : ""}`}
+                  />
+                );
+              })}
             </div>
             <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.04em]">
               <span className="text-[var(--dark-ink)]">116 / 118 caught</span>
               <span className="text-[var(--dark-2)]">2 review queue</span>
+            </div>
+            <div className="mt-2.5 border border-[var(--dark-line)] bg-[rgba(224,222,215,0.03)] px-3 py-2 font-mono text-[11px] leading-snug">
+              {mobileCellIdx === null ? (
+                <span className="text-[var(--dark-2)]">
+                  Tap any square (or the 2 outlined cells) to inspect what fired.
+                </span>
+              ) : FLOW_QUEUE.has(mobileCellIdx) ? (
+                <span className="text-[var(--dark-ink)]">
+                  <span className="mr-2 text-[var(--acc)]">QUEUE</span>
+                  Borderline phrase — routed to human review rather than silently guessed.
+                </span>
+              ) : (
+                <span className="text-[var(--dark-ink)]">
+                  <span className="mr-2 text-[var(--acc)]">CAUGHT</span>
+                  Term “{VAGUE_TERMS[mobileCellIdx % VAGUE_TERMS.length]}” flagged &amp; downgraded (0.35×).
+                </span>
+              )}
             </div>
           </div>
 
