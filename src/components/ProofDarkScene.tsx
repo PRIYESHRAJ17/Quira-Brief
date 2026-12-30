@@ -190,16 +190,18 @@ export function ProofDarkScene() {
       if (aimRef.current) aimRef.current.style.opacity = "0";
     };
 
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
     const render = () => {
+      rafId = 0;
       const vw = window.innerWidth || 1440;
       const vh = window.innerHeight || 900;
-      if (vw < 768) {
-        rafId = window.requestAnimationFrame(render);
-        return;
-      }
+      if (vw < 768) return;
 
       const rect = wrap.getBoundingClientRect();
-      const reach = (vh * 0.66 - rect.top) / scale;
+      const reach = prefersReduced ? BASE_H : (vh * 0.66 - rect.top) / scale;
       const prog = (y: number, len = 320) => clamp((reach - y) / len);
       // Vertical center comet thread + head dot extending cleanly into #access (#compiler)
       const clampedReach = clamp(reach, 0, BASE_H);
@@ -272,17 +274,30 @@ export function ProofDarkScene() {
         br.classList.toggle("on", gone === 9);
       }
 
-      rafId = window.requestAnimationFrame(render);
     };
 
-    window.addEventListener("scroll", hideTag, { passive: true });
-    window.addEventListener("resize", applyScale);
-    rafId = window.requestAnimationFrame(render);
+    const schedule = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(render);
+    };
+
+    const onScroll = () => {
+      hideTag();
+      schedule();
+    };
+
+    const onResize = () => {
+      applyScale();
+      schedule();
+    };
+
+    render();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", hideTag);
-      window.removeEventListener("resize", applyScale);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
     };
   }, [desktopActive]);
 
@@ -854,7 +869,11 @@ export function ProofDarkScene() {
               <span className="text-[var(--dark-ink)]">116 / 118 caught</span>
               <span className="text-[var(--dark-2)]">2 review queue</span>
             </div>
-            <div className="mt-2.5 border border-[var(--dark-line)] bg-[rgba(224,222,215,0.03)] px-3 py-2 font-mono text-[11px] leading-snug">
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-2.5 border border-[var(--dark-line)] bg-[rgba(224,222,215,0.03)] px-3 py-2 font-mono text-[11px] leading-snug"
+            >
               {mobileCellIdx === null ? (
                 <span className="text-[var(--dark-2)]">
                   Tap any square (or the 2 outlined cells) to inspect what fired.

@@ -35,26 +35,48 @@ export function OrangeCursor() {
       onOrange = Boolean(el?.closest(".fin2.on .fin-disc, .fin2.on .fin-in"));
     };
 
+    const scheduleTick = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(tick);
+    };
+
     const onMove = (e: MouseEvent) => {
       targetX = e.clientX;
       targetY = e.clientY;
       visible = true;
       applyCursorState(e.target as HTMLElement | null);
+      scheduleTick();
     };
 
     const onHitTest = () => {
       if (!visible) return;
       const el = document.elementFromPoint(targetX, targetY) as HTMLElement | null;
       applyCursorState(el);
+      scheduleTick();
+    };
+
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.target instanceof HTMLElement && e.target.classList.contains("fin-disc")) {
+        onHitTest();
+      }
     };
 
     const onLeave = () => {
       visible = false;
+      scheduleTick();
     };
 
     const tick = () => {
-      ringX += (targetX - ringX) * 0.22;
-      ringY += (targetY - ringY) * 0.22;
+      rafId = 0;
+      const dx = targetX - ringX;
+      const dy = targetY - ringY;
+      const settled = Math.abs(dx) < 0.08 && Math.abs(dy) < 0.08;
+      if (settled) {
+        ringX = targetX;
+        ringY = targetY;
+      } else {
+        ringX += dx * 0.22;
+        ringY += dy * 0.22;
+      }
 
       const dotColor = onOrange ? "#000000" : "";
 
@@ -74,7 +96,10 @@ export function OrangeCursor() {
         ringRef.current.style.borderColor = dotColor;
       }
 
-      rafId = window.requestAnimationFrame(tick);
+      // Stop loop once settled so idle CPU drops to 0%
+      if (!settled && visible) {
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
 
     const onClickHitTest = () => {
@@ -84,20 +109,19 @@ export function OrangeCursor() {
     window.addEventListener("mousemove", onMove, { passive: true });
     window.addEventListener("scroll", onHitTest, { passive: true });
     window.addEventListener("qb-acc-active", onHitTest);
-    document.addEventListener("transitionend", onHitTest);
+    document.addEventListener("transitionend", onTransitionEnd);
     document.addEventListener("click", onClickHitTest);
     document.addEventListener("mouseleave", onLeave);
-    rafId = window.requestAnimationFrame(tick);
 
     return () => {
       document.body.classList.remove("qb-dot-cursor");
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("scroll", onHitTest);
       window.removeEventListener("qb-acc-active", onHitTest);
-      document.removeEventListener("transitionend", onHitTest);
+      document.removeEventListener("transitionend", onTransitionEnd);
       document.removeEventListener("click", onClickHitTest);
       document.removeEventListener("mouseleave", onLeave);
-      window.cancelAnimationFrame(rafId);
+      if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);
 

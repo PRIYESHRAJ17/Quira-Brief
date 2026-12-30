@@ -236,10 +236,11 @@ export function ArchMembraneScene() {
     };
     applyScale();
 
-    // Initialize 3D Three.js 32-cube morphing polycube (with clean SVG fallback)
+    // Initialize 3D Three.js 32-cube morphing polycube (shares single Three.js chunk with HeroCubesCanvas)
     let setMorphV: ((v: number) => void) | null = null;
     let render3d: ((now: number, dt: number) => void) | null = null;
     let dispose3d: (() => void) | null = null;
+    let unmounted = false;
     const ptr = { x: -1, y: -1 };
     const isTouch =
       typeof window !== "undefined" && window.matchMedia("(hover: none)").matches;
@@ -766,16 +767,16 @@ export function ArchMembraneScene() {
     document.addEventListener("pointerleave", onPointerLeave);
     window.addEventListener("resize", applyScale);
 
+    let isIntersecting = true;
+
     const frame = (now: number) => {
+      rafId = 0;
       const dt = Math.min(0.05, Math.max(0.001, (now - (lastNow || now)) / 1000));
       lastNow = now;
 
       const vw = window.innerWidth || 1440;
       const vh = window.innerHeight || 900;
-      if (vw < 768) {
-        rafId = window.requestAnimationFrame(frame);
-        return;
-      }
+      if (vw < 768) return;
 
       const rect = scene.getBoundingClientRect();
       const avail = vh - 56;
@@ -786,7 +787,9 @@ export function ArchMembraneScene() {
       if (!near) {
         tag.classList.remove("is-on");
         clearMembrane();
-        rafId = window.requestAnimationFrame(frame);
+        if (isIntersecting) {
+          rafId = window.requestAnimationFrame(frame);
+        }
         return;
       }
 
@@ -974,13 +977,41 @@ export function ArchMembraneScene() {
       outLine.style.transform = `scaleY(${outP.toFixed(4)})`;
       outDot.style.transform = `translateY(${(outP * 348 - 5).toFixed(1)}px)`;
 
-      rafId = window.requestAnimationFrame(frame);
+      if (isIntersecting) {
+        rafId = window.requestAnimationFrame(frame);
+      }
     };
 
-    rafId = window.requestAnimationFrame(frame);
+    const startLoop = () => {
+      if (!rafId && !unmounted) {
+        lastNow = 0;
+        rafId = window.requestAnimationFrame(frame);
+      }
+    };
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          isIntersecting = Boolean(entries[0]?.isIntersecting);
+          if (isIntersecting) {
+            startLoop();
+          } else if (rafId) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        },
+        { rootMargin: "100% 0px" }
+      );
+      observer.observe(scene);
+    } else {
+      startLoop();
+    }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      unmounted = true;
+      observer?.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
       window.removeEventListener("resize", applyScale);

@@ -52,6 +52,7 @@ export function FinaleAccessScene({
     computeScale();
 
     const frame = () => {
+      rafId = 0;
       const r = section.getBoundingClientRect();
       const vw = window.innerWidth || 1440;
       const vh = window.innerHeight || 900;
@@ -79,16 +80,25 @@ export function FinaleAccessScene({
 
       const cover = (Math.hypot(vw, vh * 2.4) / 2 / 380) * 1.14;
       disc.style.transform = `scale(${on ? cover.toFixed(4) : "0.012"})`;
-
-      rafId = window.requestAnimationFrame(frame);
     };
 
-    window.addEventListener("resize", computeScale);
-    rafId = window.requestAnimationFrame(frame);
+    const schedule = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(frame);
+    };
+
+    const onResize = () => {
+      computeScale();
+      schedule();
+    };
+
+    frame();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", onResize);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", computeScale);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", onResize);
     };
   }, []);
 

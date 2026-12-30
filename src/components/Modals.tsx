@@ -1,6 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+function useDialogA11y(open: boolean, onClose: () => void) {
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    prevFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      prevFocusRef.current?.focus();
+    };
+  }, [open, onClose]);
+}
 import { X, ShieldCheck, Trash2, CheckCircle2, XCircle, ArrowRight } from "lucide-react";
 import {
   runAllProofBenchTests,
@@ -28,6 +51,7 @@ export function PayloadInspectorModal({
   piiMap,
   forceHeuristic,
 }: PayloadModalProps) {
+  useDialogA11y(open, onClose);
   if (!open) return null;
 
   const outgoingJson = JSON.stringify(
@@ -137,6 +161,7 @@ interface ProofBenchModalProps {
 
 export function FirewallProofModal({ open, onClose }: ProofBenchModalProps) {
   const [results, setResults] = useState<ProofBenchResult[] | null>(null);
+  useDialogA11y(open, onClose);
 
   if (!open) return null;
 
@@ -251,6 +276,7 @@ export function SessionsDrawer({
   onDelete,
   onWipeAll,
 }: SessionsDrawerProps) {
+  useDialogA11y(open, onClose);
   if (!open) return null;
 
   return (

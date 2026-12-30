@@ -274,13 +274,38 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
       stage.style.transform = `scale(${scale.toFixed(4)})`;
     };
 
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    let tiePaths: SVGPathElement[] = [];
+    let tieDots: SVGCircleElement[] = [];
+
+    const ensureTiePool = (pathCount: number, dotCount: number) => {
+      if (tiePaths.length === pathCount && tieDots.length === dotCount) return;
+      lkGroup.textContent = "";
+      tiePaths = Array.from({ length: pathCount }, () => {
+        const el = document.createElementNS(SVG_NS, "path");
+        lkGroup.appendChild(el);
+        return el;
+      });
+      tieDots = Array.from({ length: dotCount }, () => {
+        const el = document.createElementNS(SVG_NS, "circle");
+        el.setAttribute("r", "2.5");
+        lkGroup.appendChild(el);
+        return el;
+      });
+    };
+
     const drawTies = (e: number) => {
       const k = seg(e, 0.56, 0.92);
       lkSvg.style.opacity = String(k);
       if (k <= 0.005) {
-        lkGroup.innerHTML = "";
+        lkGroup.style.display = "none";
         return;
       }
+      lkGroup.style.display = "";
 
       const r = lkSvg.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return;
@@ -309,23 +334,23 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
       );
       const Q = [0, 1, 2, 3].filter((q) => q !== far);
 
-      const paths = Q.map((q) => {
+      ensureTiePool(Q.length, corners.length * Q.length);
+
+      Q.forEach((q, idx) => {
         const d = corners
           .map((L, li) => `${li === 0 ? "M" : "L"}${L[q]![0].toFixed(1)} ${L[q]![1].toFixed(1)}`)
           .join("");
-        return `<path d="${d}"/>`;
-      }).join("");
+        tiePaths[idx]!.setAttribute("d", d);
+      });
 
-      const dots = corners
-        .flatMap((L) =>
-          Q.map(
-            (q) =>
-              `<circle cx="${L[q]![0].toFixed(1)}" cy="${L[q]![1].toFixed(1)}" r="2.5"/>`
-          )
-        )
-        .join("");
-
-      lkGroup.innerHTML = paths + dots;
+      let dotIdx = 0;
+      corners.forEach((L) => {
+        Q.forEach((q) => {
+          const dot = tieDots[dotIdx++]!;
+          dot.setAttribute("cx", L[q]![0].toFixed(1));
+          dot.setAttribute("cy", L[q]![1].toFixed(1));
+        });
+      });
     };
 
     let rafId = 0;
@@ -336,14 +361,14 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
       const p = clamp((-rect.top + 56) / range);
 
       // Headline reveal & upward exit before finale
-      const hk = eout(seg(p, -0.05, 0.06));
+      const hk = prefersReduced ? 1 : eout(seg(p, -0.05, 0.06));
       const hu = seg(p, STEPS[1], OUT[1]);
       head.style.opacity = String(hu > 0 ? Math.max(0, 1 - hu * 1.4) : hk);
       head.style.transform =
         hu > 0 ? `translateY(${-260 * hu}px)` : `translateY(${(1 - hk) * 20}px)`;
 
       // e: 1 (exploded isometric) -> 0 (flat live product window)
-      const e = 1 - ease(seg(p, ASM[0], ASM[1]));
+      const e = prefersReduced ? 0 : 1 - ease(seg(p, ASM[0], ASM[1]));
       // o: 0 (full left window) -> 1 (shrunk centered finale above circular CTA)
       const o = ease(seg(p, OUT[0], OUT[1]));
 

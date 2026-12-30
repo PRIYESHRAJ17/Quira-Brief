@@ -778,16 +778,15 @@ export function AskGraphScene({ onJumpCompiler }: AskGraphSceneProps) {
     applyScale();
 
     let rafId = 0;
+    let isIntersecting = true;
     const renderFrame = () => {
+      rafId = 0;
       const rect = scene.getBoundingClientRect();
       const vh = window.innerHeight || 900;
       const vw = window.innerWidth || 1440;
 
       // Skip heavy desktop choreography when in mobile fallback (< 768px)
-      if (vw < 768) {
-        rafId = window.requestAnimationFrame(renderFrame);
-        return;
-      }
+      if (vw < 768) return;
 
       const near = rect.bottom > -vh * 0.5 && rect.top < vh * 1.5;
       S.isNear = near;
@@ -980,18 +979,37 @@ export function AskGraphScene({ onJumpCompiler }: AskGraphSceneProps) {
       tailLine.style.transform = `scaleY(${tailP.toFixed(4)})`;
       tailDot.style.transform = `translateY(${(tailP * 316 - 5).toFixed(1)}px)`;
 
-      if (near) {
-        rafId = window.requestAnimationFrame(renderFrame);
-      } else {
-        // Light heartbeat when offscreen so we immediately wake up on scroll
+      if (near || isIntersecting) {
         rafId = window.requestAnimationFrame(renderFrame);
       }
     };
 
-    rafId = window.requestAnimationFrame(renderFrame);
+    const startLoop = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(renderFrame);
+    };
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          isIntersecting = Boolean(entries[0]?.isIntersecting);
+          if (isIntersecting) {
+            startLoop();
+          } else if (rafId) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        },
+        { rootMargin: "100% 0px" }
+      );
+      observer.observe(scene);
+    } else {
+      startLoop();
+    }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", onScrollTrack);
       window.removeEventListener("resize", applyScale);
       cleanups.forEach((fn) => fn());

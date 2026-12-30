@@ -33,6 +33,19 @@ export default function HomePage() {
     }
   }, [wb.view]);
 
+  // Honor direct section hash URLs (/#dimensions, /#pipeline, /#proof, /#compiler)
+  useEffect(() => {
+    if (wb.view !== "intake") return;
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash || !["hero", "dimensions", "pipeline", "proof", "compiler"].includes(hash)) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      document.getElementById(hash)?.scrollIntoView({ behavior: "auto" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [wb.view]);
+
   const handleOpenCompiler = useCallback(() => {
     if (wb.view !== "intake") {
       wb.returnToIntake();
