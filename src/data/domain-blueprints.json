@@ -1,0 +1,80 @@
+[
+  {
+    "id": "marketing_site",
+    "label": "Marketing / Company Website",
+    "keywords": ["website", "landing page", "portfolio", "brochure", "site", "homepage", "agency site"],
+    "requiredChecks": {
+      "deliverables": ["Exact page count and route list", "Desktop + mobile breakpoints"],
+      "features": ["Contact/lead form destination", "Animations or CMS needs"],
+      "timeline": ["Staging review date", "Hard launch date"],
+      "ownership": ["Who provides copy, logos & photos", "Who owns domain & hosting"],
+      "constraints": ["Tech stack preference or budget cap", "2–3 visual reference URLs"],
+      "definition_of_done": ["Browser support & Lighthouse target", "Included revision rounds"]
+    }
+  },
+  {
+    "id": "saas_webapp",
+    "label": "SaaS / Web Application",
+    "keywords": ["saas", "web app", "portal", "platform", "dashboard", "crud", "tool", "system"],
+    "requiredChecks": {
+      "deliverables": ["Core screens & states (empty/error/loading)", "User roles list"],
+      "features": ["Auth method & data model", "Key workflows & exports"],
+      "timeline": ["MVP milestone vs v1 launch", "Feedback turnaround SLA"],
+      "ownership": ["Cloud/DB billing owner", "Seed data & copy provider"],
+      "constraints": ["Target user scale & budget", "Compliance/privacy needs"],
+      "definition_of_done": ["End-to-end acceptance tests", "Handover docs & warranty"]
+    }
+  },
+  {
+    "id": "ecommerce",
+    "label": "E-Commerce Storefront",
+    "keywords": ["e-commerce", "ecommerce", "store", "shop", "cart", "checkout", "skus", "product store"],
+    "requiredChecks": {
+      "deliverables": ["Catalog/SKU count & variant types", "Storefront + checkout routes"],
+      "features": ["Payment gateway & refund rules", "Shipping, tax/GST & COD"],
+      "timeline": ["Gateway KYC buffer", "Target store launch date"],
+      "ownership": ["Product photos, prices & descriptions", "Merchant account owner"],
+      "constraints": ["Shopify vs custom build & budget", "Order notification channels"],
+      "definition_of_done": ["Test-to-live payment check", "Return policy & training"]
+    }
+  },
+  {
+    "id": "mobile_app",
+    "label": "Mobile App (iOS / Android)",
+    "keywords": ["mobile app", "ios", "android", "flutter", "react native", "expo", "play store", "app store"],
+    "requiredChecks": {
+      "deliverables": ["Screen list + offline/error states", "Target OS (iOS, Android, both)"],
+      "features": ["Auth, push alerts & device APIs", "Backend API availability"],
+      "timeline": ["TestFlight/APK beta date", "App store review buffer"],
+      "ownership": ["Apple/Google dev account owner", "Brand icons & store copy"],
+      "constraints": ["PWA vs native & budget", "Minimum OS versions"],
+      "definition_of_done": ["Store submission vs live approval", "Crash monitoring & handover"]
+    }
+  },
+  {
+    "id": "ui_ux",
+    "label": "UI/UX Design & Prototyping",
+    "keywords": ["figma", "wireframe", "ui/ux", "redesign", "design system", "prototype", "mockup"],
+    "requiredChecks": {
+      "deliverables": ["Exact frame/screen count", "Design system vs clickable prototype"],
+      "features": ["Key interactive user flows", "Responsive variants needed"],
+      "timeline": ["Wireframe checkpoint", "Final Figma handoff date"],
+      "ownership": ["Brand guidelines & copy", "Design sign-off stakeholder"],
+      "constraints": ["Accessibility contrast standard", "Budget & tool (Figma)"],
+      "definition_of_done": ["Dev-ready components & tokens", "Included revision rounds"]
+    }
+  },
+  {
+    "id": "ai_automation",
+    "label": "AI Feature / Workflow Automation",
+    "keywords": ["ai", "chatbot", "llm", "automation", "workflow", "agent", "rag", "gpt", "gemini"],
+    "requiredChecks": {
+      "deliverables": ["Core AI task & UI surface", "Input/output schema contract"],
+      "features": ["Fallback mode & human review", "Data source connectors"],
+      "timeline": ["Prototype eval date", "Production rollout date"],
+      "ownership": ["API key & billing owner", "Golden eval test cases"],
+      "constraints": ["Privacy/PII rules & cost cap", "Latency target"],
+      "definition_of_done": ["Accuracy benchmark threshold", "Prompt-injection & error handling"]
+    }
+  }
+]
