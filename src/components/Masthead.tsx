@@ -178,26 +178,16 @@ export function Masthead({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={
-              view === "workbench"
-                ? onOpenCompiler
-                : hasActiveSession
-                  ? onGoWorkbench
-                  : onOpenCompiler
-            }
-            className="nav-cta inline-flex items-center gap-1.5 font-sans text-[13px] font-semibold text-[var(--acc)] transition-colors hover:opacity-80 lg:text-[14px]"
-          >
-            <span>
-              {view === "workbench"
-                ? "New brief"
-                : hasActiveSession
-                  ? "Open workbench"
-                  : "Try compiler"}
-            </span>
-            <span className="arr" aria-hidden="true">→</span>
-          </button>
+          {(view === "workbench" || hasActiveSession) && (
+            <button
+              type="button"
+              onClick={view === "workbench" ? onOpenCompiler : onGoWorkbench}
+              className="nav-cta inline-flex items-center gap-1.5 font-sans text-[13px] font-semibold text-[var(--acc)] transition-colors hover:opacity-80 lg:text-[14px]"
+            >
+              <span>{view === "workbench" ? "New brief" : "Open workbench"}</span>
+              <span className="arr" aria-hidden="true">→</span>
+            </button>
+          )}
         </div>
       </div>
     </header>

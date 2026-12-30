@@ -12,8 +12,8 @@ export function OrangeCursor() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const finePointer = window.matchMedia("(pointer: fine)").matches;
-    if (!finePointer) return;
+    const fineHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (!fineHover || window.innerWidth < 768) return;
 
     document.body.classList.add("qb-dot-cursor");
 

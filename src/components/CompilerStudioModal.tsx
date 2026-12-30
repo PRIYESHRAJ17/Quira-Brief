@@ -82,8 +82,8 @@ export function CompilerStudioModal({
     >
       <div className="tick relative my-auto w-full max-w-[1220px] bg-[var(--bg)] p-4 shadow-2xl sm:p-5">
         {/* Header Row */}
-        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
-          <div>
+        <div className="mb-3.5 flex flex-nowrap items-start justify-between gap-3 border-b border-[var(--line)] pb-3">
+          <div className="min-w-0">
             <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
               Live Brief Compiler · Zero-Invention Firewall
             </div>
@@ -96,7 +96,7 @@ export function CompilerStudioModal({
             type="button"
             onClick={onClose}
             aria-label="Close compiler studio"
-            className="btn--ghost h-9 w-9 justify-center p-0"
+            className="btn--ghost h-9 w-9 shrink-0 justify-center p-0"
           >
             <X className="h-4 w-4" />
           </button>

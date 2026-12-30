@@ -321,7 +321,7 @@ export default function HomePage() {
         <div
           role="status"
           aria-live="polite"
-          className="dark tick tick-acc fixed bottom-5 right-5 z-[80] bg-[var(--dark)] px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--dark-ink)]"
+          className="dark tick tick-acc fixed bottom-3 left-3 right-3 z-[80] bg-[var(--dark)] px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--dark-ink)] sm:bottom-5 sm:left-auto sm:right-5 sm:max-w-md"
         >
           <span className="mr-2 inline-block h-1.5 w-1.5 bg-[var(--acc)]" />
           {wb.toastMessage}

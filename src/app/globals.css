@@ -2997,6 +2997,66 @@ body {
   }
 
   @media (max-width: 767px) {
+    /* Eliminate desktop sticky scroll heights and unlayered pin flex overrides on mobile */
+    .sl-scene {
+      height: auto !important;
+    }
+
+    .sl-pin,
+    .ask-pin,
+    .arch-pin,
+    .pf-outer {
+      display: none !important;
+    }
+
+    .ask-scene {
+      height: auto;
+    }
+
+    .arch-scene {
+      height: auto;
+      background: var(--dark);
+    }
+
+    .fin2 {
+      height: auto;
+      min-height: 100svh;
+      background: var(--acc);
+    }
+
+    .fin-pin {
+      position: relative !important;
+      top: auto !important;
+      bottom: auto !important;
+      height: 100svh;
+      min-height: 600px;
+      visibility: visible;
+    }
+
+    .fin-disc {
+      display: none;
+    }
+
+    .fin2 .fin-in .fin-ln > span {
+      transform: none;
+      transition: none;
+    }
+
+    .fin2 .fin-field {
+      clip-path: inset(0);
+      transition: none;
+    }
+
+    .fin2 .fin-field > * {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
+
+    .fin2 .fin-row > span::before {
+      display: none;
+    }
+
     .fin-in {
       left: -179px;
       width: 358px;

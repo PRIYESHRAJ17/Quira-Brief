@@ -486,7 +486,7 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
       className="sl-scene border-y border-[var(--line)]"
       aria-label="Six Scored Dimensions — Interactive 4-Layer Audit Stack"
     >
-      <div className="sl-pin">
+      <div className="sl-pin hidden md:flex">
         <div ref={stageRef} className="sl-stage">
           {/* Top Headline */}
           <div
@@ -781,6 +781,104 @@ export function ExplodedDimensionsScene({ onJumpCompiler }: ExplodedDimensionsSc
               <span className="sl-go-b">Try Compiler →</span>
             </span>
           </button>
+        </div>
+      </div>
+
+      {/* Mobile Interactive 6-Dimension View (< 768px) — crisp & legible, zero micro-scaling */}
+      <div className="px-5 py-16 md:hidden">
+        <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
+          02 / 6 Scored Dimensions
+        </div>
+        <h2 className="mt-2 font-[family-name:var(--font-display)] text-[36px] font-normal leading-[1] tracking-[-0.02em] text-[var(--ink)]">
+          Every requirement<br />has an address<span className="text-[var(--acc)]">.</span>
+        </h2>
+
+        {/* Horizontal Dimension Picker */}
+        <div className="-mx-5 mt-6 flex gap-2 overflow-x-auto px-5 pb-2">
+          {DIM_ITEMS.map((item, idx) => {
+            const active = idx === activeIdx;
+            return (
+              <button
+                key={item.num}
+                type="button"
+                onClick={() => handleRowClick(idx)}
+                className={`shrink-0 border px-3 py-2 font-mono text-[11px] uppercase tracking-[0.04em] whitespace-nowrap transition-colors ${
+                  active
+                    ? "border-[var(--acc)] bg-[var(--ink)] text-[var(--paper)]"
+                    : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink-2)]"
+                }`}
+              >
+                <span className={active ? "text-[var(--acc)]" : "text-[var(--ink-off)]"}>
+                  {item.num}
+                </span>{" "}
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Dimension .tick Card */}
+        <div className="tick mt-4 bg-[var(--paper)] p-5">
+          <div className="flex items-baseline justify-between gap-3 border-b border-[var(--line)] pb-3">
+            <span className="font-mono text-[11px] uppercase tracking-[0.05em] text-[var(--ink-2)]">
+              {current.sub}
+            </span>
+            <span className="font-mono text-[11px] font-semibold text-[var(--acc)]">
+              {current.num} / 06
+            </span>
+          </div>
+
+          <div className="mt-4 flex items-baseline gap-2.5">
+            <span className="num font-[family-name:var(--font-display)] text-[44px] font-normal leading-none tracking-[-0.02em] text-[var(--ink)]">
+              {current.giant}
+            </span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--acc)]">
+              {current.giantUnit}
+            </span>
+          </div>
+
+          <h3 className="mt-3 font-[family-name:var(--font-display)] text-[22px] font-normal leading-[1.18] tracking-[-0.015em] text-[var(--ink)]">
+            {current.headline}
+          </h3>
+          <p
+            className="mt-2.5 text-[14px] leading-relaxed text-[var(--ink-2)]"
+            dangerouslySetInnerHTML={{ __html: current.body }}
+          />
+
+          <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--line)] pt-4">
+            {current.meta.map(([k, v]) => (
+              <div key={k}>
+                <div className="font-mono text-[10px] uppercase tracking-[0.04em] text-[var(--ink-2)]">
+                  {k}
+                </div>
+                <div className="mt-0.5 font-mono text-[12px] font-medium text-[var(--ink)]">
+                  {v}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-5 border-t border-[var(--line)] pt-4">
+            <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.05em] text-[var(--ink-2)]">
+              {current.cap}
+            </div>
+            <div className="divide-y divide-[var(--line)] border border-[var(--line)] font-mono text-[11px]">
+              {current.rows.map(([rk, rv, rs, hl]) => (
+                <div
+                  key={`${rk}-${rv}`}
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 ${
+                    hl ? "bg-[color-mix(in_srgb,var(--acc)_8%,transparent)] font-semibold text-[var(--ink)]" : "text-[var(--ink-2)]"
+                  }`}
+                >
+                  <div className="min-w-0 truncate">
+                    <span className="mr-2 text-[var(--acc)]">{rk}</span>
+                    {rv}
+                  </div>
+                  <span className="shrink-0">{rs}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </section>

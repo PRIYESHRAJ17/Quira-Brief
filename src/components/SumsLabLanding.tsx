@@ -159,7 +159,7 @@ export function SumsLabLanding({
         className="relative flex min-h-[calc(100vh-56px)] flex-col justify-between overflow-hidden border-b border-[var(--line)] bg-[var(--bg)]"
       >
         {/* Real Three.js 3D WebGL Polycube Canvas behind headline */}
-        <div className="absolute inset-0 z-0 opacity-95">
+        <div className="absolute inset-0 z-0 opacity-30 md:opacity-95">
           <HeroCubesCanvas scrollProgress={heroProgress} />
         </div>
 
@@ -174,7 +174,7 @@ export function SumsLabLanding({
                 <span className="hidden sm:inline">CodePulse 48 · Team Knight Rebels</span>
               </div>
 
-              <h1 className="font-[family-name:var(--font-display)] text-[52px] font-normal leading-[0.92] tracking-[-0.028em] text-[var(--ink)] sm:text-[74px] lg:text-[96px]">
+              <h1 className="font-[family-name:var(--font-display)] text-[44px] font-normal leading-[0.94] tracking-[-0.028em] text-[var(--ink)] sm:text-[74px] sm:leading-[0.92] lg:text-[96px]">
                 <span className="block">Turn vague</span>
                 <span className="block sm:pl-12 lg:pl-20">requests</span>
                 <span className="block sm:pl-4 lg:pl-10">into</span>

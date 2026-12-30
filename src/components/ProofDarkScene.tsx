@@ -798,10 +798,16 @@ export function ProofDarkScene() {
                 <div
                   key={i}
                   className={`h-8 border ${
-                    i < 3 ? "border-[var(--acc)] bg-[var(--acc)]" : "border-[var(--dark-line)]"
+                    i < 3
+                      ? "border-[var(--acc)] bg-[var(--acc)]"
+                      : "border-[var(--dark-line)] opacity-45"
                   }`}
                 />
               ))}
+            </div>
+            <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.04em]">
+              <span className="text-[var(--dark-ink)]">3 verified tiers</span>
+              <span className="text-[var(--acc)]">−9 unanchored blocked</span>
             </div>
           </div>
 
@@ -820,12 +826,16 @@ export function ProofDarkScene() {
                 />
               ))}
             </div>
+            <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.04em]">
+              <span className="text-[var(--dark-ink)]">116 / 118 caught</span>
+              <span className="text-[var(--dark-2)]">2 review queue</span>
+            </div>
           </div>
 
           <div>
-            <div className="num text-[52px] font-semibold leading-none">&lt;15 ms</div>
+            <div className="num text-[52px] font-semibold leading-none">30 checks</div>
             <p className="mt-2 text-[14px] text-[var(--dark-ink-2)]">
-              Pure-TS self-test suite — zero Gemini quota consumed.
+              automated per run in pure TypeScript — under 15 ms, zero Gemini quota consumed.
             </p>
             <button type="button" onClick={handleRunProof} className="btn btn--acc mt-4">
               <span>{proofResults ? "Re-run Firewall Proof" : "Run Firewall Proof"}</span>
