@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), Consolas, monospace;
+}
+
+:root {
+  --bg: #e6e4df;
+  --paper: #efeeea;
+  --paper-pure: #f8f7f3;
+  --ink: #272625;
+  --ink-2: rgba(39, 38, 37, 0.65);
+  --ink-3: rgba(39, 38, 37, 0.28);
+  --line: rgba(39, 38, 37, 0.16);
+  --acc: #ff3d00;
+  --dark: #272625;
+  --dark-ink: #e0ded7;
+  --dark-2: rgba(224, 222, 215, 0.65);
+  --dark-line: rgba(224, 222, 215, 0.14);
+
+  --ok: #166534;
+  --ok-bg: #e2eee6;
+  --warn: #9a3412;
+  --warn-bg: #f6eada;
+  --err: #991b1b;
+  --err-bg: #f5dfdd;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  overflow-x: hidden;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* SumsLab-inspired 9px x 1px corner L-tick registration frame */
+.tick {
+  --t: var(--ink);
+  position: relative;
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(var(--t) 0 0) 0 0 / 9px 1px,
+    linear-gradient(var(--t) 0 0) 0 0 / 1px 9px,
+    linear-gradient(var(--t) 0 0) 100% 0 / 9px 1px,
+    linear-gradient(var(--t) 0 0) 100% 0 / 1px 9px,
+    linear-gradient(var(--t) 0 0) 0 100% / 9px 1px,
+    linear-gradient(var(--t) 0 0) 0 100% / 1px 9px,
+    linear-gradient(var(--t) 0 0) 100% 100% / 9px 1px,
+    linear-gradient(var(--t) 0 0) 100% 100% / 1px 9px;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+}
+
+.dark .tick {
+  --t: var(--dark-ink);
+  border-color: var(--dark-line);
+}
+
+.dot-grid {
+  background-image: radial-gradient(circle, var(--ink-3) 1px, transparent 1.4px);
+  background-size: 20px 20px;
+}
+
+@keyframes qb-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+.pulse-ring {
+  animation: qb-pulse 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
