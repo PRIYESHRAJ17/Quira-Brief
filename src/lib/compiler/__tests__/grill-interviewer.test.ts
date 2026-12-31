@@ -4,11 +4,14 @@ import {
   buildGrillAnswersBlock,
   collectBriefSyncUpdates,
   compileVerifiedPrompt,
+  ensureAllDimensionsCovered,
   generateGrillQuestions,
   runLocalMetaOptimizer,
+  scrubVaguePhrases,
   type GrillAnswerMap,
 } from "@/lib/compiler";
 import {
+  BRIEF_DIMENSIONS,
   DIMENSION_LABELS,
   buildHeuristicDraft,
   compileBriefArtifacts,
@@ -352,5 +355,72 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
     });
     expect(finalEarned.quality.totalScore).toBeGreaterThanOrEqual(95);
     expect(finalEarned.quality.grade).toBe("A+");
+  });
+
+  it("scrubVaguePhrases removes 100% of vagueness-lexicon hits and placeholder stubs", () => {
+    const dirty =
+      "Build a modern, clean, minimalist, fast, responsive, smooth, scalable, premium, secure, flexible, end-to-end site ASAP with TBD launch date.";
+    const res = scrubVaguePhrases(dirty);
+    expect(res.replacedTerms.length).toBeGreaterThanOrEqual(12);
+    expect(lintBriefText(res.cleaned)).toEqual([]);
+    expect(res.cleaned).not.toMatch(/\bTBD\b/i);
+    expect(res.cleaned).not.toMatch(/\bASAP\b/i);
+  });
+
+  it("ensureAllDimensionsCovered pads a partial 4-dim list to cover all 6 BriefDimensions cleanly", () => {
+    const partial = [
+      {
+        id: "q1",
+        index: 1,
+        dim: "deliverables" as const,
+        category: "Deliverables",
+        question: "Which exact pages are in scope?",
+        whyItMatters: "Prevents scope drift.",
+        options: ["Home + Pricing", "Home + Contact", "Single page"],
+        recommendedIndex: 0,
+      },
+      {
+        id: "q2",
+        index: 2,
+        dim: "features" as const,
+        category: "Features",
+        question: "Which features are in v1?",
+        whyItMatters: "Locks MVP boundary.",
+        options: ["Lead form only", "CMS + lead form", "Calculator + lead form"],
+        recommendedIndex: 0,
+      },
+      {
+        id: "q3",
+        index: 3,
+        dim: "timeline" as const,
+        category: "Timeline",
+        question: "What launch milestone applies?",
+        whyItMatters: "Sets verifiable target.",
+        options: ["Day 7 launch", "Day 14 launch", "Day 28 launch"],
+        recommendedIndex: 0,
+      },
+      {
+        id: "q4",
+        index: 4,
+        dim: "constraints" as const,
+        category: "Constraints",
+        question: "Which stack applies?",
+        whyItMatters: "Prevents unapproved packages.",
+        options: ["Next.js on Vercel", "Vite on Cloudflare", "Webflow"],
+        recommendedIndex: 0,
+      },
+    ];
+
+    const covered = ensureAllDimensionsCovered(partial);
+    const dims = new Set(covered.map((q) => q.dim));
+    expect(covered.length).toBe(6);
+    for (const dim of BRIEF_DIMENSIONS) {
+      expect(dims.has(dim), `Missing dim ${dim}`).toBe(true);
+    }
+    for (const q of covered) {
+      for (const opt of q.options) {
+        expect(lintBriefText(opt)).toEqual([]);
+      }
+    }
   });
 });

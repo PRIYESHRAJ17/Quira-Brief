@@ -14,6 +14,12 @@ interface PromptRoadmapTo95Props {
   hasExpectedContract: boolean;
   hasAllGuardrails: boolean;
   hasRetraction: boolean;
+  vagueBlockerTerms: string[];
+  vagueBlockedDimCount: number;
+  openTbcDimLabels: string[];
+  hasUnsyncedGrillAnswers: boolean;
+  unansweredGrillCount: number;
+  onTightenVagueSpecs: () => void;
   onSyncGrillNow: () => void;
   onOpenGrill: () => void;
   onOpenVars: () => void;
@@ -47,6 +53,12 @@ export function PromptRoadmapTo95({
   hasExpectedContract,
   hasAllGuardrails,
   hasRetraction,
+  vagueBlockerTerms,
+  vagueBlockedDimCount,
+  openTbcDimLabels,
+  hasUnsyncedGrillAnswers,
+  unansweredGrillCount,
+  onTightenVagueSpecs,
   onSyncGrillNow,
   onOpenGrill,
   onOpenVars,
@@ -74,8 +86,20 @@ export function PromptRoadmapTo95({
 
   const steps: RoadmapStep[] = [];
 
-  if (isLockedStopMode || blockedDimCount > 0 || hasConflicts) {
-    if (grillAnsweredCount > 0) {
+  if (vagueBlockerTerms.length > 0) {
+    const previewTerms = vagueBlockerTerms.slice(0, 6).map((t) => `"${t}"`).join(", ");
+    const extraCount = vagueBlockerTerms.length > 6 ? ` +${vagueBlockerTerms.length - 6} more` : "";
+    steps.push({
+      id: "tighten-vague",
+      title: `Replace ${vagueBlockerTerms.length} vague term(s) blocking ${vagueBlockedDimCount} dim(s)`,
+      detail: `Flagged: ${previewTerms}${extraCount}. Swap with measurable specs to lift the ≤ 68 cap immediately.`,
+      impact: "Unlocks cap",
+      cta: "Auto-Tighten Vague Words →",
+      onClick: onTightenVagueSpecs,
+      icon: "guardrails",
+    });
+  } else if (isLockedStopMode || blockedDimCount > 0 || hasConflicts) {
+    if (hasUnsyncedGrillAnswers && grillAnsweredCount > 0) {
       steps.push({
         id: "sync-grill",
         title: `Sync ${grillAnsweredCount} answered Grill-Me Q(s) into the brief`,
@@ -87,15 +111,30 @@ export function PromptRoadmapTo95({
         onClick: onSyncGrillNow,
         icon: "grill",
       });
+    } else if (unansweredGrillCount > 0) {
+      const openHint =
+        openTbcDimLabels.length > 0 ? ` (${openTbcDimLabels.join(", ")})` : "";
+      steps.push({
+        id: "answer-remaining",
+        title: `Answer ${unansweredGrillCount} remaining Grill-Me Q(s)${openHint}`,
+        detail: hasConflicts
+          ? "Conflicts cap prompt score ≤ 62 (GUARDED). Finish remaining Qs to auto-resolve."
+          : `Covers remaining open dimension(s)${openHint} to lift the ≤ 68 STOP-AND-ASK cap.`,
+        impact: "Unlocks cap",
+        cta: `Answer ${unansweredGrillCount} Remaining Q(s) →`,
+        onClick: onOpenGrill,
+        icon: "grill",
+      });
     } else {
+      const labelList = openTbcDimLabels.join(", ") || "Blocked Dims";
       steps.push({
         id: "start-grill",
-        title: `Settle ${blockedDimCount || 1} blocked dimension(s) via /grill-me`,
+        title: `Settle ${labelList} in /grill-me`,
         detail: hasConflicts
           ? "Conflicts cap prompt score ≤ 62 (GUARDED). Answer 10 fast Qs to auto-resolve cleanly."
-          : "Missing/vague specs cap prompt score ≤ 68 (GUARDED). Answer 10 fast Qs to unlock.",
+          : "Missing/vague specs cap prompt score ≤ 68 (GUARDED). Review & save answers to unlock.",
         impact: "Unlocks cap",
-        cta: `Start /grill-me (${grillTotalCount} Qs) →`,
+        cta: `Settle ${labelList} in /grill-me →`,
         onClick: onOpenGrill,
         icon: "grill",
       });

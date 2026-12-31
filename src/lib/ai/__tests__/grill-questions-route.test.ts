@@ -3,6 +3,7 @@ import {
   handleGrillQuestionsPost,
   type GrillQuestionsResponse,
 } from "@/lib/ai/grill-questions-handler";
+import { BRIEF_DIMENSIONS, lintBriefText } from "@/lib/firewall";
 
 function makeReq(body: unknown): Request {
   return new Request("http://localhost:3000/api/grill-questions", {
@@ -69,7 +70,68 @@ describe("POST /api/grill-questions", () => {
     expect(resp.status).toBe(200);
     const json = (await resp.json()) as GrillQuestionsResponse;
     expect(json.engine).toBe("cloud");
-    expect(json.questions.length).toBe(8);
+    expect(json.questions.length).toBeGreaterThanOrEqual(8);
     expect(json.questions[0]!.recommendedIndex).toBe(0);
+    const dims = new Set(json.questions.map((q) => q.dim));
+    for (const dim of BRIEF_DIMENSIONS) {
+      expect(dims.has(dim), `Missing dim ${dim}`).toBe(true);
+    }
+  });
+
+  it("scrubs vague buzzwords from cloud AI options and pads missing ownership & definition_of_done", async () => {
+    const dimsOrder = [
+      "deliverables",
+      "features",
+      "timeline",
+      "constraints",
+      "deliverables",
+      "features",
+      "timeline",
+      "constraints",
+    ] as const;
+    const questions = dimsOrder.map((dim, idx) => ({
+      id: `q_vague_${idx + 1}`,
+      index: idx + 1,
+      dim,
+      category: `AI Axis ${idx + 1}`,
+      question: `Pick your preferred spec for axis ${idx + 1}`,
+      whyItMatters: "Aligns scope before prompting.",
+      options: [
+        "Build a clean, fast, minimalist layout",
+        "Responsive and smooth animations with premium finish",
+        "Modern simple interface ready ASAP",
+      ],
+      recommendedIndex: 0,
+    }));
+
+    const resp = await handleGrillQuestionsPost(
+      makeReq({
+        rawSource: "I want good website of apple level",
+        customGoal: "I want good website of apple level",
+        detectedDomain: "Marketing / Company Website",
+        title: "Apple Showcase",
+        piiShieldEnabled: true,
+        forceLocal: false,
+      }),
+      {
+        providerKeysOverride: { GEMINI_API_KEY: "test-key" },
+        geminiGenerateJsonOverride: async () => JSON.stringify({ questions }),
+      }
+    );
+
+    expect(resp.status).toBe(200);
+    const json = (await resp.json()) as GrillQuestionsResponse;
+    expect(json.engine).toBe("cloud");
+
+    const coveredDims = new Set(json.questions.map((q) => q.dim));
+    for (const dim of BRIEF_DIMENSIONS) {
+      expect(coveredDims.has(dim), `Missing dim ${dim}`).toBe(true);
+    }
+
+    for (const q of json.questions) {
+      for (const opt of q.options) {
+        expect(lintBriefText(opt), `Residual vague hit in ${q.id}: "${opt}"`).toEqual([]);
+      }
+    }
   });
 });

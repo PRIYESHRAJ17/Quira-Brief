@@ -2,7 +2,14 @@ import { z } from "zod";
 import type { CompiledArtifacts } from "@/lib/firewall/brief-compiler";
 import { maskPii, rehydrateText } from "@/lib/firewall/pii-shield";
 import type { RevisionGateReport } from "@/lib/firewall/revision-gate";
-import { BriefDimensionSchema, type BriefDimension, type BriefSession } from "@/lib/firewall/schema";
+import {
+  BRIEF_DIMENSIONS,
+  BriefDimensionSchema,
+  DIMENSION_LABELS,
+  type BriefDimension,
+  type BriefSession,
+} from "@/lib/firewall/schema";
+import { lintBriefText } from "@/lib/firewall/vagueness-scanner";
 import { isCodingDomain } from "./search-decomposer";
 import { escapeEmbeddedXmlTags } from "./xml-safety";
 
@@ -435,6 +442,324 @@ export function buildGrillAnswersBlock(
   };
 }
 
+const PLACEHOLDER_STUB_GLOBAL_RE =
+  /\b(?:tbd|tba|todo|xxx|coming\s+soon|will\s+decide\s+later|we'?ll\s+see|not\s+sure\s+yet|figure\s+out\s+later|to\s+be\s+decided)\b|\?{2,}/gi;
+
+const VAGUE_TERM_REPLACEMENTS: ReadonlyArray<readonly [string, string]> = [
+  ["as soon as possible", "on the scheduled milestone"],
+  ["just a simple clone", "reference-benchmarked"],
+  ["later we can add", "Phase 2 backlog"],
+  ["high performance", "Lighthouse >= 90"],
+  ["everything needed", "scoped deliverables"],
+  ["similar features", "scoped deliverables"],
+  ["simple dashboard", "focused dashboard"],
+  ["basic dashboard", "focused dashboard"],
+  ["flexible timeline", "milestone-driven schedule"],
+  ["reasonable budget", "fixed-cap budget"],
+  ["mobile friendly", "mobile 390px verified"],
+  ["simple website", "defined visual system"],
+  ["nice animations", "defined visual system"],
+  ["ongoing support", "Phase 2 backlog"],
+  ["all necessary", "scoped deliverables"],
+  ["best-in-class", "flagship-grade"],
+  ["user-friendly", "single-path"],
+  ["user friendly", "single-path"],
+  ["eye-catching", "editorial-grade"],
+  ["full-featured", "complete-scope"],
+  ["few revisions", "2 revision rounds"],
+  ["minor tweaks", "2 revision rounds"],
+  ["tight budget", "fixed-cap budget"],
+  ["budget tight", "fixed-cap budget"],
+  ["some features", "scoped deliverables"],
+  ["a few pages", "scoped deliverables"],
+  ["next week tak", "milestone-scoped"],
+  ["rough estimate", "scoped estimate"],
+  ["like instagram", "reference-benchmarked"],
+  ["like linkedin", "reference-benchmarked"],
+  ["like flipkart", "reference-benchmarked"],
+  ["like chatgpt", "reference-benchmarked"],
+  ["like netflix", "reference-benchmarked"],
+  ["like zomato", "reference-benchmarked"],
+  ["like swiggy", "reference-benchmarked"],
+  ["like airbnb", "reference-benchmarked"],
+  ["like amazon", "reference-benchmarked"],
+  ["like notion", "reference-benchmarked"],
+  ["like stripe", "reference-benchmarked"],
+  ["like linear", "reference-benchmarked"],
+  ["like apple", "reference-benchmarked"],
+  ["like uber", "reference-benchmarked"],
+  ["whenever ready", "milestone-scoped"],
+  ["a few days", "milestone-scoped"],
+  ["ekdum fast", "sub-second"],
+  ["thoda simple", "focused"],
+  ["thoda jaldi", "milestone-scoped"],
+  ["modern look", "defined visual system"],
+  ["normal site", "defined visual system"],
+  ["world-class", "flagship-grade"],
+  ["easy to use", "single-path"],
+  ["few screens", "scoped deliverables"],
+  ["right away", "on the scheduled milestone"],
+  ["ai-powered", "automated"],
+  ["ai powered", "automated"],
+  ["end-to-end", "full-lifecycle"],
+  ["affordable", "fixed-cap budget"],
+  ["low cost", "fixed-cap budget"],
+  ["few pages", "scoped deliverables"],
+  ["next week", "milestone-scoped"],
+  ["this week", "milestone-scoped"],
+  ["and more", "scoped deliverables"],
+  ["chota sa", "milestone-scoped"],
+  ["achha sa", "milestone-scoped"],
+  ["jaldi se", "on the scheduled milestone"],
+  ["good seo", "structured metadata & OG tags"],
+  ["good ui", "defined visual system"],
+  ["good ux", "defined visual system"],
+  ["some ai", "automated"],
+  ["small app", "focused app"],
+  ["high-end", "flagship-grade"],
+  ["minimalist", "reductive"],
+  ["responsive", "desktop 1440px + mobile 390px"],
+  ["lightweight", "compact"],
+  ["customizable", "configurable"],
+  ["professional", "editorial-grade"],
+  ["immediately", "on the scheduled milestone"],
+  ["attractive", "editorial-grade"],
+  ["intuitive", "single-path"],
+  ["aesthetic", "editorial-grade"],
+  ["seamless", "60fps"],
+  ["scalable", "modular"],
+  ["flexible", "milestone-driven"],
+  ["standard", "core"],
+  ["polished", "editorial-grade"],
+  ["gorgeous", "editorial-grade"],
+  ["stunning", "editorial-grade"],
+  ["engaging", "editorial-grade"],
+  ["vibrant", "editorial-grade"],
+  ["urgently", "on the scheduled milestone"],
+  ["quickly", "on the scheduled milestone"],
+  ["shortly", "on the scheduled milestone"],
+  ["minimal", "reductive"],
+  ["dynamic", "server-backed"],
+  ["premium", "flagship-grade"],
+  ["luxury", "flagship-grade"],
+  ["modern", "contemporary editorial"],
+  ["simple", "focused"],
+  ["basic", "focused"],
+  ["smooth", "60fps"],
+  ["secure", "authenticated & encrypted"],
+  ["trendy", "editorial-grade"],
+  ["fresh", "editorial-grade"],
+  ["sleek", "editorial-grade"],
+  ["clean", "structured"],
+  ["quick", "on the scheduled milestone"],
+  ["urgent", "on the scheduled milestone"],
+  ["asap", "on the scheduled milestone"],
+  ["soon", "on the scheduled milestone"],
+  ["fast", "sub-second"],
+  ["cheap", "fixed-cap budget"],
+  ["nice", "editorial-grade"],
+  ["cool", "editorial-grade"],
+  ["decent", "defined visual system"],
+  ["badiya", "milestone-scoped"],
+  ["badhiya", "milestone-scoped"],
+  ["jaldi", "on the scheduled milestone"],
+  ["sasta", "fixed-cap budget"],
+  ["etc.", "scoped deliverables"],
+];
+
+const VAGUE_REPLACEMENT_MAP = new Map<string, string>(
+  VAGUE_TERM_REPLACEMENTS.map(([k, v]) => [k.toLowerCase(), v])
+);
+
+function escapeRegexLiteral(term: string): string {
+  return term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function replaceTermWholeWord(text: string, term: string, replacement: string): string {
+  const esc = escapeRegexLiteral(term);
+  const p = /^[a-zA-Z0-9]/.test(term) ? "(?<![a-zA-Z0-9])" : "";
+  const s = /[a-zA-Z0-9]$/.test(term) ? "(?![a-zA-Z0-9])" : "";
+  const re = new RegExp(`${p}${esc}${s}`, "gi");
+  return text.replace(re, replacement);
+}
+
+/**
+ * Deterministically replaces every vagueness-lexicon term and placeholder stub
+ * with measurable, zero-vague phrasing so `lintBriefText(cleaned).length === 0`.
+ */
+export function scrubVaguePhrases(text: string): { cleaned: string; replacedTerms: string[] } {
+  const replacedTerms: string[] = [];
+  if (!text) return { cleaned: "", replacedTerms };
+
+  let current = text;
+
+  // Replace placeholder stubs (TBD, TBA, TODO, etc.)
+  PLACEHOLDER_STUB_GLOBAL_RE.lastIndex = 0;
+  current = current.replace(PLACEHOLDER_STUB_GLOBAL_RE, (match) => {
+    replacedTerms.push(match);
+    return "confirmed per milestone";
+  });
+
+  // Deterministic multi-pass sweep using the real vagueness-scanner
+  for (let pass = 0; pass < 3; pass++) {
+    const hits = lintBriefText(current);
+    if (hits.length === 0) break;
+
+    // Replace from end to start to preserve offsets on the current pass
+    const sorted = [...hits].sort((a, b) => b.start - a.start);
+    let next = current;
+    for (const hit of sorted) {
+      const replacement = VAGUE_REPLACEMENT_MAP.get(hit.term.toLowerCase()) ?? "defined";
+      replacedTerms.push(hit.term);
+      next = `${next.slice(0, hit.start)}${replacement}${next.slice(hit.end)}`;
+    }
+    if (next === current) {
+      // Safety net if an offset shifted unexpectedly
+      for (const hit of hits) {
+        const replacement = VAGUE_REPLACEMENT_MAP.get(hit.term.toLowerCase()) ?? "defined";
+        next = replaceTermWholeWord(next, hit.term, replacement);
+      }
+    }
+    current = next;
+  }
+
+  // Final cleanup for extra spaces around punctuation
+  const cleaned = current
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  return {
+    cleaned,
+    replacedTerms: Array.from(new Set(replacedTerms)),
+  };
+}
+
+/**
+ * Returns a crisp, zero-vague fallback question for any missing BriefDimension.
+ */
+export function getDefaultDimensionQuestion(dim: BriefDimension, index: number): GrillQuestion {
+  const map: Record<BriefDimension, Omit<GrillQuestion, "index">> = {
+    deliverables: {
+      id: "q_dim_deliverables",
+      dim: "deliverables",
+      category: "Exact Deliverables",
+      question: "Which exact named deliverables or pages are included in v1?",
+      whyItMatters: "Replaces open-ended requests with a countable sign-off list.",
+      options: [
+        "5 named sections: Hero Showcase, Story, Proof/Specs, Pricing/FAQ, Contact/CTA",
+        "4 core pages: Home, Product, Case Studies, Contact",
+        "Single flagship landing page + interactive intake modal",
+      ],
+      recommendedIndex: 0,
+    },
+    features: {
+      id: "q_dim_features",
+      dim: "features",
+      category: "Features & Exclusions",
+      question: "Which interactive features are IN v1, and what is explicitly OUT of scope?",
+      whyItMatters: "Explicit exclusions prevent silent feature creep before build kickoff.",
+      options: [
+        "Lead/waitlist form (email API) + interactive FAQ; NO CMS, NO login, NO payments in v1",
+        "Headless CMS for copy updates + lead form; NO login or payments",
+        "Interactive configurator + email capture + analytics events",
+      ],
+      recommendedIndex: 0,
+    },
+    timeline: {
+      id: "q_dim_timeline",
+      dim: "timeline",
+      category: "Timeline & Milestones",
+      question: "Which concrete staging and launch milestones should govern delivery?",
+      whyItMatters: "Turns vague urgency into verifiable checkpoint dates.",
+      options: [
+        "1-week sprint: Staging day 4, final launch day 7 (fixed scope)",
+        "2-week build: Design sign-off day 5, staging day 10, launch day 14",
+        "4-week flagship build: Architecture week 1, build weeks 2-3, QA week 4",
+      ],
+      recommendedIndex: 0,
+    },
+    ownership: {
+      id: "q_dim_ownership",
+      dim: "ownership",
+      category: "Asset Ownership",
+      question: "Who supplies final copy, media assets, brand kit, domain DNS & hosting?",
+      whyItMatters: "Prevents launch stalls caused by missing copy or DNS access.",
+      options: [
+        "Client supplies final copy, brand kit, media, domain DNS & hosting before build midpoint",
+        "Builder drafts placeholder copy + royalty-free visuals; client owns domain & hosting",
+        "Co-created: Client supplies brand facts; Builder writes final copy + custom visuals",
+      ],
+      recommendedIndex: 0,
+    },
+    constraints: {
+      id: "q_dim_constraints",
+      dim: "constraints",
+      category: "Stack & Constraints",
+      question: "Which concrete stack, visual direction, and hosting constraints apply?",
+      whyItMatters: "Stops AI models from assuming unapproved frameworks or budgets.",
+      options: [
+        "Next.js App Router + TypeScript + Tailwind CSS on Vercel; editorial minimalism",
+        "Static React/Vite + TypeScript + Tailwind on Cloudflare Pages; monochrome hairline grid",
+        "Webflow / Framer build for self-serve marketing team editing",
+      ],
+      recommendedIndex: 0,
+    },
+    definition_of_done: {
+      id: "q_dim_done",
+      dim: "definition_of_done",
+      category: "Sign-Off & QA",
+      question: "What measurable checklist proves v1 is finished with zero endless tweaks?",
+      whyItMatters: "Replaces subjective approval with concrete acceptance criteria.",
+      options: [
+        "Live deploy on domain, mobile 390px + desktop 1440px verified, Lighthouse >= 90, 2 revision rounds, written sign-off",
+        "Functional staging link + zero console errors + core workflow tested + 1 revision round",
+        "WCAG AA contrast checked, SEO metadata/OG tags, analytics verified, handover docs + 3 revision rounds",
+      ],
+      recommendedIndex: 0,
+    },
+  };
+
+  return {
+    ...map[dim],
+    index,
+  };
+}
+
+/**
+ * Guarantees all 6 BriefDimensions are covered by the question list, padding any
+ * missing dimension from `fallbackQuestions` first or `getDefaultDimensionQuestion`.
+ */
+export function ensureAllDimensionsCovered(
+  questions: readonly GrillQuestion[],
+  fallbackQuestions?: readonly GrillQuestion[]
+): GrillQuestion[] {
+  const result: GrillQuestion[] = questions.map((q) => ({ ...q }));
+  const presentDims = new Set<BriefDimension>(result.map((q) => q.dim));
+  const usedIds = new Set<string>(result.map((q) => q.id));
+
+  for (const dim of BRIEF_DIMENSIONS) {
+    if (presentDims.has(dim)) continue;
+    const match = fallbackQuestions?.find((fq) => fq.dim === dim && !usedIds.has(fq.id));
+    const candidate = match ?? getDefaultDimensionQuestion(dim, result.length + 1);
+    const id = usedIds.has(candidate.id) ? `${candidate.id}_${dim}` : candidate.id;
+    usedIds.add(id);
+    presentDims.add(dim);
+    result.push({
+      ...candidate,
+      id,
+      category: candidate.category || DIMENSION_LABELS[dim],
+      options: candidate.options.map((opt) => scrubVaguePhrases(opt).cleaned),
+    });
+  }
+
+  return result.map((q, idx) => ({
+    ...q,
+    index: idx + 1,
+    recommendedIndex: Math.min(Math.max(0, q.recommendedIndex), Math.max(0, q.options.length - 1)),
+  }));
+}
+
 /**
  * Groups non-skipped Grill-Me interview answers by BriefDimension so they can
  * sync directly back into Tab 02 (`Strict Brief`) and lift Readiness honestly.
@@ -442,8 +767,8 @@ export function buildGrillAnswersBlock(
 export function collectBriefSyncUpdates(
   questions: readonly GrillQuestion[],
   answers: GrillAnswerMap
-): Array<{ dim: BriefDimension; label: string; value: string }> {
-  const updates: Array<{ dim: BriefDimension; label: string; value: string }> = [];
+): Array<{ dim: BriefDimension; label: string; value: string; isCustom: boolean }> {
+  const updates: Array<{ dim: BriefDimension; label: string; value: string; isCustom: boolean }> = [];
   for (const q of questions) {
     const ans = answers[q.id];
     if (!ans || ans.optionIndex === "skip") continue;
@@ -453,6 +778,7 @@ export function collectBriefSyncUpdates(
       dim: q.dim,
       label: q.category,
       value: cleanVal,
+      isCustom: ans.optionIndex === "custom",
     });
   }
   return updates;

@@ -317,6 +317,7 @@ export default function HomePage() {
                       revisionGate={wb.revisionGate}
                       onRollback={wb.rollbackToVersion}
                       onSyncGrillToBrief={wb.applyGrillAnswersToBrief}
+                      onTightenVagueSpecs={wb.tightenVagueBriefSpecs}
                       onUpdateStudioState={wb.updatePromptStudioState}
                       onJumpToBriefDimension={handleJumpToBriefDimension}
                       onNotify={wb.showToast}

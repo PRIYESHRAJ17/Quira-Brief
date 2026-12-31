@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -12,6 +13,7 @@ import {
   Swords,
 } from "lucide-react";
 import type { GrillAnswerMap, GrillQuestion } from "@/lib/compiler";
+import { lintBriefText } from "@/lib/firewall";
 
 interface PromptGrillWizardProps {
   questions: GrillQuestion[];
@@ -103,6 +105,9 @@ export function PromptGrillWizard({
     const ans = answers[q.id];
     const isCustomOpen = Boolean(customOpenIds[q.id]) || ans?.optionIndex === "custom";
     const draftText = customDrafts[q.id] ?? (ans?.optionIndex === "custom" ? ans.value : "");
+    const customVagueTerms = Array.from(
+      new Set(lintBriefText(draftText).map((h) => h.term))
+    );
 
     return (
       <div key={q.id} className="tick bg-[var(--paper-pure)] p-3.5 sm:p-4">
@@ -212,32 +217,49 @@ export function PromptGrillWizard({
             </button>
 
             {isCustomOpen && (
-              <div className="flex flex-col gap-1.5 border-t border-[var(--line)] p-2.5 sm:flex-row">
-                <input
-                  type="text"
-                  value={draftText}
-                  onChange={(e) =>
-                    setCustomDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && draftText.trim()) {
-                      e.preventDefault();
-                      commitCustom(q, isStepper);
+              <div className="border-t border-[var(--line)] p-2.5">
+                <div className="flex flex-col gap-1.5 sm:flex-row">
+                  <input
+                    type="text"
+                    value={draftText}
+                    onChange={(e) =>
+                      setCustomDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
                     }
-                  }}
-                  placeholder="Type exact requirement, reference URL, pages, date, or custom spec..."
-                  aria-label={`Custom answer for ${q.category}`}
-                  className="min-w-0 flex-1 border border-[var(--line)] bg-[var(--paper-pure)] px-2.5 py-1.5 font-sans text-[12px] text-[var(--ink)] outline-none focus:border-[var(--ink)]"
-                />
-                <button
-                  type="button"
-                  disabled={!draftText.trim()}
-                  onClick={() => commitCustom(q, isStepper)}
-                  className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 bg-[var(--ink)] px-3 font-mono text-[9.5px] font-semibold uppercase text-[var(--paper)] hover:bg-[var(--acc)] disabled:opacity-40"
-                >
-                  <Check className="h-3 w-3" />
-                  <span>Save Answer</span>
-                </button>
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && draftText.trim()) {
+                        e.preventDefault();
+                        commitCustom(q, isStepper);
+                      }
+                    }}
+                    placeholder="Type exact requirement, reference URL, pages, date, or custom spec..."
+                    aria-label={`Custom answer for ${q.category}`}
+                    className="min-w-0 flex-1 border border-[var(--line)] bg-[var(--paper-pure)] px-2.5 py-1.5 font-sans text-[12px] text-[var(--ink)] outline-none focus:border-[var(--ink)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!draftText.trim()}
+                    onClick={() => commitCustom(q, isStepper)}
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 bg-[var(--ink)] px-3 font-mono text-[9.5px] font-semibold uppercase text-[var(--paper)] hover:bg-[var(--acc)] disabled:opacity-40"
+                  >
+                    <Check className="h-3 w-3" />
+                    <span>Save Answer</span>
+                  </button>
+                </div>
+                {customVagueTerms.length > 0 && (
+                  <div className="mt-1.5 flex items-start gap-1.5 font-mono text-[9.5px] text-[var(--acc)]">
+                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                    <span>
+                      Vague word(s) detected:{" "}
+                      {customVagueTerms
+                        .slice(0, 6)
+                        .map((t) => `"${t}"`)
+                        .join(", ")}
+                      {customVagueTerms.length > 6 ? ` +${customVagueTerms.length - 6} more` : ""} —
+                      Revision Gate will block these; use concrete metrics (or Auto-Tighten in
+                      Studio).
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>

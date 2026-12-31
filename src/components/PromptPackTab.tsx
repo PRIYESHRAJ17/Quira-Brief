@@ -23,10 +23,12 @@ import {
   buildNaiveRequestPrompt,
   collectBriefSyncUpdates,
   compileVerifiedPrompt,
+  ensureAllDimensionsCovered,
   generateGrillQuestions,
   runAdversarialRedTeam,
   runLocalMetaOptimizer,
   runPromptEval,
+  scrubVaguePhrases,
   type GrillAnswerMap,
   type GrillQuestion,
   type PromptCompileMode,
@@ -65,8 +67,9 @@ interface PromptPackTabProps {
   revisionGate: RevisionGateReport;
   onRollback: (targetVersion: number) => void;
   onSyncGrillToBrief?: (
-    updates: Array<{ dim: BriefDimension; label: string; value: string }>
+    updates: Array<{ dim: BriefDimension; label: string; value: string; isCustom?: boolean }>
   ) => void;
+  onTightenVagueSpecs?: () => void;
   onUpdateStudioState?: (state: PromptStudioState) => void;
   onJumpToBriefDimension?: (dim: string) => void;
   onNotify: (msg: string) => void;
@@ -128,6 +131,7 @@ export function PromptPackTab({
   revisionGate,
   onRollback,
   onSyncGrillToBrief,
+  onTightenVagueSpecs,
   onUpdateStudioState,
   onJumpToBriefDimension,
   onNotify,
@@ -171,6 +175,7 @@ export function PromptPackTab({
     saved?.grillCustomQuestions as GrillQuestion[] | undefined
   );
   const [isGeneratingGrill, setIsGeneratingGrill] = useState(false);
+  const [lastSyncedGrillSig, setLastSyncedGrillSig] = useState<string>("");
   const [arenaMatchupId, setArenaMatchupId] = useState<string>("grill_before_after");
 
   const [subView, setSubView] = useState<StudioSubView>("studio");
@@ -208,6 +213,7 @@ export function PromptPackTab({
     setGrillAnswers((s?.grillAnswers as GrillAnswerMap) ?? {});
     setGrillGoalOverride(s?.grillGoalOverride ?? "");
     setGrillCustomQuestions(s?.grillCustomQuestions as GrillQuestion[] | undefined);
+    setLastSyncedGrillSig("");
     setOptimizedState(s?.cachedOptimized ?? null);
     setShowOptimizedOutput(Boolean(s?.cachedOptimized));
   }, [session.id, session.promptStudioState]);
@@ -260,13 +266,70 @@ export function PromptPackTab({
     grillCustomQuestions,
   ]);
 
-  const grillQuestions = useMemo(
+  const grillQuestions = useMemo(() => {
+    const localFallback = generateGrillQuestions(
+      session,
+      artifacts,
+      revisionGate,
+      grillAnswers,
+      grillGoalOverride
+    );
+    if (grillCustomQuestions && grillCustomQuestions.length >= 8) {
+      const sanitizedCustom = grillCustomQuestions.map((q) => ({
+        ...q,
+        options: q.options.map((opt) => scrubVaguePhrases(opt).cleaned),
+      }));
+      return ensureAllDimensionsCovered(sanitizedCustom, localFallback);
+    }
+    return localFallback;
+  }, [grillCustomQuestions, session, artifacts, revisionGate, grillAnswers, grillGoalOverride]);
+
+  const grillAnswersSig = useMemo(
     () =>
-      grillCustomQuestions && grillCustomQuestions.length >= 8
-        ? grillCustomQuestions
-        : generateGrillQuestions(session, artifacts, revisionGate, grillAnswers, grillGoalOverride),
-    [grillCustomQuestions, session, artifacts, revisionGate, grillAnswers, grillGoalOverride]
+      JSON.stringify(
+        Object.entries(grillAnswers)
+          .filter(([, ans]) => ans && ans.optionIndex !== "skip" && ans.value.trim().length > 0)
+          .sort(([a], [b]) => a.localeCompare(b))
+      ),
+    [grillAnswers]
   );
+
+  const hasUnsyncedGrillAnswers = useMemo(
+    () => grillAnswersSig !== "[]" && grillAnswersSig !== lastSyncedGrillSig,
+    [grillAnswersSig, lastSyncedGrillSig]
+  );
+
+  const unansweredGrillCount = useMemo(
+    () =>
+      grillQuestions.filter(
+        (q) => !grillAnswers[q.id] || grillAnswers[q.id]!.optionIndex === "skip"
+      ).length,
+    [grillQuestions, grillAnswers]
+  );
+
+  const vagueBlockerInfo = useMemo(() => {
+    const terms = new Set<string>();
+    let dimCount = 0;
+    const openLabels: string[] = [];
+    for (const f of revisionGate.fields) {
+      const dimTerms = f.findings.filter(
+        (x) => (x.code === "VAGUE_TERM" || x.code === "PLACEHOLDER_STUB") && x.term
+      );
+      if (dimTerms.length > 0) {
+        dimCount++;
+        for (const t of dimTerms) {
+          if (t.term) terms.add(t.term);
+        }
+      } else if (f.blocksRelease) {
+        openLabels.push(f.label);
+      }
+    }
+    return {
+      terms: Array.from(terms),
+      dimCount,
+      openLabels,
+    };
+  }, [revisionGate.fields]);
 
   const grillSummary = useMemo(
     () => buildGrillAnswersBlock(grillQuestions, grillAnswers, { rehydratePii }),
@@ -784,7 +847,30 @@ export function PromptPackTab({
     if (!onSyncGrillToBrief) return;
     const updates = collectBriefSyncUpdates(grillQuestions, grillAnswers);
     if (updates.length === 0) return;
+    setLastSyncedGrillSig(grillAnswersSig);
     onSyncGrillToBrief(updates);
+  };
+
+  const handleTightenVagueSpecs = () => {
+    const nextAnswers: GrillAnswerMap = {};
+    for (const [key, ans] of Object.entries(grillAnswers)) {
+      if (ans.optionIndex === "skip") {
+        nextAnswers[key] = ans;
+        continue;
+      }
+      nextAnswers[key] = {
+        ...ans,
+        value: scrubVaguePhrases(ans.value).cleaned,
+      };
+    }
+    const nextSig = JSON.stringify(
+      Object.entries(nextAnswers)
+        .filter(([, ans]) => ans && ans.optionIndex !== "skip" && ans.value.trim().length > 0)
+        .sort(([a], [b]) => a.localeCompare(b))
+    );
+    setGrillAnswers(nextAnswers);
+    setLastSyncedGrillSig(nextSig);
+    onTightenVagueSpecs?.();
   };
 
   const arenaMatchups = useMemo<ArenaMatchup[]>(() => {
@@ -1475,13 +1561,16 @@ export function PromptPackTab({
                   const isVarWarn = /\{\{VARIABLE\}\}/i.test(w);
                   const isOptWarn = /Optimize Local|retraction/i.test(w);
                   const isContractWarn = /Expected Results/i.test(w);
+                  const isVagueWarn = /vague term\(s\) remain/i.test(w);
                   const jumpTarget = isVarWarn ? "vars" : "grill";
                   return (
                     <button
                       key={i}
                       type="button"
                       onClick={() => {
-                        if (isOptWarn) {
+                        if (isVagueWarn) {
+                          handleTightenVagueSpecs();
+                        } else if (isOptWarn) {
                           handleOptimizeLocal();
                         } else if (isContractWarn) {
                           setExpectedResults(PRO_CONTRACT_TEXT);
@@ -1526,6 +1615,12 @@ export function PromptPackTab({
               /<post_draft_retraction>/i.test(activeDisplayedPrompt) ||
               Boolean(showOptimizedOutput && isOptimizedFresh && optimizedState)
             }
+            vagueBlockerTerms={vagueBlockerInfo.terms}
+            vagueBlockedDimCount={vagueBlockerInfo.dimCount}
+            openTbcDimLabels={vagueBlockerInfo.openLabels}
+            hasUnsyncedGrillAnswers={hasUnsyncedGrillAnswers}
+            unansweredGrillCount={unansweredGrillCount}
+            onTightenVagueSpecs={handleTightenVagueSpecs}
             onSyncGrillNow={handleSyncGrill}
             onOpenGrill={() => setSubView("grill")}
             onOpenVars={() => setSubView("vars")}

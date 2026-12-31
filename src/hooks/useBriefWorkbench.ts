@@ -8,6 +8,7 @@ import {
   type PipelineStageId,
   type SseStageEvent,
 } from "@/lib/ai";
+import { scrubVaguePhrases } from "@/lib/compiler";
 import {
   DIMENSION_LABELS,
   appendVersionSnapshot,
@@ -678,11 +679,20 @@ export function useBriefWorkbench() {
   );
 
   const applyGrillAnswersToBrief = useCallback(
-    (updates: Array<{ dim: BriefDimension; label: string; value: string }>) => {
+    (
+      updates: Array<{
+        dim: BriefDimension;
+        label: string;
+        value: string;
+        isCustom?: boolean;
+      }>
+    ) => {
       if (updates.length === 0) return;
       const byDim = new Map<BriefDimension, string[]>();
       for (const u of updates) {
-        const clean = maskPii(u.value.trim()).maskedText;
+        const raw = u.value.trim();
+        const scrubbed = u.isCustom ? raw : scrubVaguePhrases(raw).cleaned;
+        const clean = maskPii(scrubbed).maskedText;
         if (!clean) continue;
         const list = byDim.get(u.dim) ?? [];
         list.push(`${u.label}: ${clean}`);
@@ -800,6 +810,104 @@ export function useBriefWorkbench() {
     [mutateActiveSession, showToast]
   );
 
+  const tightenVagueBriefSpecs = useCallback(() => {
+    let totalReplaced = 0;
+    let changedAny = false;
+    const nowIso = new Date().toISOString();
+
+    mutateActiveSession(
+      (s) => {
+        const nextEdits: Partial<Record<BriefDimension, string>> = { ...s.briefEdits };
+        const editedDimsWithText = new Set<BriefDimension>();
+
+        for (const [rawDim, rawVal] of Object.entries(s.briefEdits)) {
+          const dim = rawDim as BriefDimension;
+          if (!rawVal || !rawVal.trim()) continue;
+          const res = scrubVaguePhrases(rawVal);
+          if (res.cleaned !== rawVal.trim() || res.replacedTerms.length > 0) {
+            nextEdits[dim] = res.cleaned;
+            totalReplaced += res.replacedTerms.length;
+            changedAny = true;
+          }
+          editedDimsWithText.add(dim);
+        }
+
+        const nextClaims: VerifiedClaim[] = [];
+        for (const c of s.claims) {
+          if (c.status === "confirmed" && c.provenance === "human") {
+            const stRes = scrubVaguePhrases(c.statement);
+            const noteRes = scrubVaguePhrases(c.humanNote);
+            const titleRes = scrubVaguePhrases(c.title);
+            const nextTitle =
+              titleRes.replacedTerms.length > 0
+                ? `Grill-Me · ${DIMENSION_LABELS[c.dim]}`
+                : c.title;
+            const localReplaced =
+              stRes.replacedTerms.length +
+              noteRes.replacedTerms.length +
+              titleRes.replacedTerms.length;
+            if (localReplaced > 0) {
+              totalReplaced += stRes.replacedTerms.length;
+              changedAny = true;
+            }
+            nextClaims.push({
+              ...c,
+              title: nextTitle,
+              statement: stRes.cleaned,
+              humanNote: noteRes.cleaned,
+            });
+            continue;
+          }
+          // Drop redundant unclear claims on dimensions already overridden by non-empty briefEdits
+          if (c.status === "unclear" && editedDimsWithText.has(c.dim)) {
+            changedAny = true;
+            continue;
+          }
+          nextClaims.push(c);
+        }
+
+        // Ensure every edited dim has a crisp human-confirmed claim if none existed after dropping unclear
+        for (const dim of editedDimsWithText) {
+          if (nextClaims.some((c) => c.dim === dim && c.status === "confirmed")) continue;
+          const val = (nextEdits[dim] ?? "").trim();
+          if (!val) continue;
+          changedAny = true;
+          nextClaims.push({
+            id: `claim-tight-${dim}-${generateId()}`,
+            status: "confirmed",
+            dim,
+            title: `Grill-Me · ${DIMENSION_LABELS[dim]}`,
+            statement: val,
+            partial: false,
+            evidence: null,
+            provenance: "human",
+            humanNote: val,
+            resolvedAt: nowIso,
+          });
+        }
+
+        if (!changedAny) return s;
+        return {
+          ...s,
+          claims: nextClaims,
+          briefEdits: nextEdits,
+        };
+      },
+      {
+        reason: "edit_brief",
+        label: `Auto-tightened vague specs`,
+      }
+    );
+
+    if (totalReplaced > 0) {
+      showToast(`Replaced ${totalReplaced} vague term(s) with measurable specs`);
+    } else if (changedAny) {
+      showToast("Tightened brief specs — cleared redundant unclear claims");
+    } else {
+      showToast("All brief specs are already free of vague buzzwords");
+    }
+  }, [mutateActiveSession, showToast]);
+
   const rollbackToVersion = useCallback(
     (targetVersion: number) => {
       if (!activeSession) return;
@@ -913,6 +1021,7 @@ export function useBriefWorkbench() {
     toggleQuestionIncluded,
     markQuestionAnswered,
     applyGrillAnswersToBrief,
+    tightenVagueBriefSpecs,
     rollbackToVersion,
     loadSession,
     removeSession,
