@@ -159,7 +159,7 @@ export function FinaleAccessScene({
               </span>
 
               <span className="fin-ln">
-                <span className="fin-note" aria-live="polite">
+                <span className="fin-note">
                   Zero silent assumptions · Verified locally in &lt;15 ms
                 </span>
               </span>

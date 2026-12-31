@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 /**
  * Exact SumsLab split orange #FF3D00 curtain preloader.
@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 export function CurtainPreloader() {
   const [phase, setPhase] = useState<"closed" | "opening" | "done">("closed");
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;

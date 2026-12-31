@@ -65,6 +65,13 @@ export function OrangeCursor() {
       scheduleTick();
     };
 
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Tab" || e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
+        visible = false;
+        scheduleTick();
+      }
+    };
+
     const tick = () => {
       rafId = 0;
       const dx = targetX - ringX;
@@ -109,6 +116,7 @@ export function OrangeCursor() {
     window.addEventListener("mousemove", onMove, { passive: true });
     window.addEventListener("scroll", onHitTest, { passive: true });
     window.addEventListener("qb-acc-active", onHitTest);
+    window.addEventListener("keydown", onKeyDown, { passive: true });
     document.addEventListener("transitionend", onTransitionEnd);
     document.addEventListener("click", onClickHitTest);
     document.addEventListener("mouseleave", onLeave);
@@ -118,6 +126,7 @@ export function OrangeCursor() {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("scroll", onHitTest);
       window.removeEventListener("qb-acc-active", onHitTest);
+      window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("transitionend", onTransitionEnd);
       document.removeEventListener("click", onClickHitTest);
       document.removeEventListener("mouseleave", onLeave);
@@ -130,12 +139,12 @@ export function OrangeCursor() {
       <div
         ref={ringRef}
         aria-hidden="true"
-        className="pointer-events-none fixed left-0 top-0 z-[94] h-5 w-5 rounded-full border border-[var(--acc)] opacity-0 transition-opacity duration-150"
+        className="qb-dot-cursor-el pointer-events-none fixed left-0 top-0 z-[94] hidden h-5 w-5 rounded-full border border-[var(--acc)] opacity-0 transition-opacity duration-150 md:block"
       />
       <div
         ref={dotRef}
         aria-hidden="true"
-        className="pointer-events-none fixed left-0 top-0 z-[95] h-2 w-2 rounded-full bg-[var(--acc)] opacity-0 transition-opacity duration-150"
+        className="qb-dot-cursor-el pointer-events-none fixed left-0 top-0 z-[95] hidden h-2 w-2 rounded-full bg-[var(--acc)] opacity-0 transition-opacity duration-150 md:block"
       />
     </>
   );

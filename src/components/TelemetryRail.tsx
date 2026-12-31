@@ -52,17 +52,17 @@ export function TelemetryRail({
 
         {/* Center/Right: Telemetry counters + Bracketed Micro-Actions */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="hidden items-center gap-3 pr-2 font-mono text-[10px] uppercase tracking-[0.04em] text-[var(--ink-2)] xl:flex">
-            <span className="num">
+          <div className="hidden items-center gap-3 pr-2 font-mono text-[10px] uppercase tracking-[0.04em] text-[var(--ink-2)] lg:flex">
+            <span className="num whitespace-nowrap">
               Quote Rate <strong className="text-[var(--ok)]">{vqrPct}%</strong>
             </span>
-            <span className="num">
+            <span className="num whitespace-nowrap">
               Blocked <strong className="text-[var(--ink)]">{session.audit.blockedClaims.length}</strong>
             </span>
-            <span className="num">
+            <span className="num whitespace-nowrap">
               Downgraded <strong className="text-[var(--ink)]">{session.audit.downgradedClaims.length}</strong>
             </span>
-            <span className="num">
+            <span className="num whitespace-nowrap">
               PII <strong className="text-[var(--ink)]">{session.audit.piiMaskedTokens}</strong>
             </span>
           </div>

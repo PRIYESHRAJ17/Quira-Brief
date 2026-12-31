@@ -26,6 +26,7 @@ export default function HomePage() {
   const wb = useBriefWorkbench();
   const [isCompilerOpen, setIsCompilerOpen] = useState(false);
   const [clientSafe, setClientSafe] = useState(false);
+  const [isWipeConfirmOpen, setIsWipeConfirmOpen] = useState(false);
 
   // Close the studio modal and reset scroll cleanly when entering the workbench
   useEffect(() => {
@@ -57,20 +58,24 @@ export default function HomePage() {
 
   const handleNavigateSection = useCallback(
     (sectionId: LandingSectionId) => {
+      if (sectionId === "compiler") {
+        handleOpenCompiler();
+        return;
+      }
       if (wb.view !== "intake") {
         wb.returnToIntake();
         window.setTimeout(() => {
           const target = document.getElementById(sectionId);
-          if (target) target.scrollIntoView({ behavior: "smooth" });
+          if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
           else window.scrollTo({ top: 0, behavior: "smooth" });
         }, 60);
         return;
       }
       const target = document.getElementById(sectionId);
-      if (target) target.scrollIntoView({ behavior: "smooth" });
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
       else window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    [wb]
+    [wb, handleOpenCompiler]
   );
 
   const handleExportMarkdown = () => {
@@ -183,7 +188,7 @@ export default function HomePage() {
           }
         }}
         onOpenSessions={() => wb.setIsSessionsDrawerOpen(true)}
-        onPrivacyWipe={() => void wb.wipePrivacyData()}
+        onPrivacyWipe={() => setIsWipeConfirmOpen(true)}
       />
 
       {wb.view === "intake" && <ScrollCometThread />}
@@ -212,6 +217,7 @@ export default function HomePage() {
           />
         ) : (
           <div className="w-full pt-14">
+            <h1 className="sr-only">Quira Brief Workbench — {wb.activeSession.title}</h1>
             <div data-dark-band="true">
               <DarkMatrixBand
                 readiness={wb.activeSession.readiness}
@@ -247,16 +253,33 @@ export default function HomePage() {
                       aria-label="Brief Workbench Tabs"
                       className="flex flex-nowrap overflow-x-auto border-b border-[var(--line)] pr-6 sm:pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     >
-                      {tabItems.map((tab) => {
+                      {tabItems.map((tab, idx) => {
                         const active = wb.activeTab === tab.id;
                         return (
                           <button
                             key={tab.id}
+                            id={`qb-tab-${tab.id}`}
                             role="tab"
                             type="button"
+                            tabIndex={active ? 0 : -1}
                             aria-selected={active}
+                            aria-controls={`qb-tabpanel-${tab.id}`}
                             title={`${tab.num} ${tab.label}`}
                             onClick={() => wb.setActiveTab(tab.id)}
+                            onKeyDown={(e) => {
+                              let nextIdx: number | null = null;
+                              if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabItems.length;
+                              else if (e.key === "ArrowLeft")
+                                nextIdx = (idx - 1 + tabItems.length) % tabItems.length;
+                              else if (e.key === "Home") nextIdx = 0;
+                              else if (e.key === "End") nextIdx = tabItems.length - 1;
+                              if (nextIdx !== null) {
+                                e.preventDefault();
+                                const nextTab = tabItems[nextIdx]!;
+                                wb.setActiveTab(nextTab.id);
+                                document.getElementById(`qb-tab-${nextTab.id}`)?.focus();
+                              }
+                            }}
                             className={`relative -mb-[1px] inline-flex shrink-0 items-center gap-1 border-b-2 px-2 py-2.5 font-mono text-[9.5px] uppercase tracking-[0.015em] whitespace-nowrap transition-colors sm:gap-1.5 sm:px-2.5 sm:py-3 sm:text-[10px] lg:px-2 lg:text-[9.5px] xl:px-3 xl:text-[10.5px] xl:tracking-[0.02em] ${
                               active
                                 ? "border-[var(--acc)] bg-[var(--paper)] font-semibold text-[var(--ink)]"
@@ -282,6 +305,11 @@ export default function HomePage() {
                     />
                   </div>
 
+                  <div
+                    id={`qb-tabpanel-${wb.activeTab}`}
+                    role="tabpanel"
+                    aria-labelledby={`qb-tab-${wb.activeTab}`}
+                  >
                   {wb.activeTab === "triage" && (
                     <AuditTriageTab
                       session={wb.activeSession}
@@ -311,7 +339,7 @@ export default function HomePage() {
                         wb.setActiveTab("triage");
                       }}
                       onJumpToQuestions={() => wb.setActiveTab("questions")}
-                      onJumpToGrill={() => wb.setActiveTab("prompt")}
+                      onJumpToGrill={() => wb.openPromptSubView("grill")}
                       onNotify={wb.showToast}
                     />
                   )}
@@ -340,6 +368,7 @@ export default function HomePage() {
                       session={wb.activeSession}
                       artifacts={wb.compiledArtifacts}
                       revisionGate={wb.revisionGate}
+                      subViewRequest={wb.promptSubViewRequest}
                       onRollback={wb.rollbackToVersion}
                       onSyncGrillToBrief={wb.applyGrillAnswersToBrief}
                       onTightenVagueSpecs={wb.tightenVagueBriefSpecs}
@@ -348,6 +377,7 @@ export default function HomePage() {
                       onNotify={wb.showToast}
                     />
                   )}
+                  </div>
                 </div>
               </div>
             </section>
@@ -393,17 +423,74 @@ export default function HomePage() {
         activeId={wb.activeSession?.id}
         onLoad={wb.loadSession}
         onDelete={(id) => void wb.removeSession(id)}
-        onWipeAll={() => void wb.wipePrivacyData()}
+        onWipeAll={() => {
+          wb.setIsSessionsDrawerOpen(false);
+          setIsWipeConfirmOpen(true);
+        }}
       />
+
+      {isWipeConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-[rgba(39,38,37,0.75)] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="qb-wipe-dialog-title"
+          onClick={() => setIsWipeConfirmOpen(false)}
+        >
+          <div
+            className="tick w-full max-w-[420px] bg-[var(--paper)] p-5 text-[var(--ink)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2
+              id="qb-wipe-dialog-title"
+              className="font-[family-name:var(--font-display)] text-[22px] font-normal text-[var(--ink)]"
+            >
+              Wipe all local sessions?
+            </h2>
+            <p className="mt-2 font-sans text-[13px] leading-relaxed text-[var(--ink-2)]">
+              This permanently deletes all <strong>{wb.savedSessions.length}</strong> saved{" "}
+              {wb.savedSessions.length === 1 ? "brief" : "briefs"} and local cache from this
+              browser. This action cannot be undone.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsWipeConfirmOpen(false)}
+                className="btn--ghost h-9 px-3"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsWipeConfirmOpen(false);
+                  void wb.wipePrivacyData();
+                }}
+                className="h-9 cursor-pointer bg-[var(--acc)] px-4 font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-white hover:bg-[var(--ink)]"
+              >
+                Confirm Wipe
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {wb.toastMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="dark tick tick-acc fixed bottom-3 left-3 right-3 z-[90] bg-[var(--dark)] px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--dark-ink)] sm:bottom-5 sm:left-auto sm:right-5 sm:max-w-md"
+          className="dark tick tick-acc fixed bottom-3 left-1/2 z-[90] flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2.5 bg-[var(--dark)] px-3.5 py-2 font-mono text-[10.5px] uppercase tracking-[0.04em] text-[var(--dark-ink)] shadow-lg sm:bottom-auto sm:top-[64px] sm:max-w-md"
         >
-          <span className="mr-2 inline-block h-1.5 w-1.5 bg-[var(--acc)]" />
-          {wb.toastMessage}
+          <span className="inline-block h-1.5 w-1.5 shrink-0 bg-[var(--acc)]" />
+          <span className="truncate">{wb.toastMessage}</span>
+          <button
+            type="button"
+            onClick={wb.dismissToast}
+            aria-label="Dismiss notification"
+            className="ml-1 shrink-0 cursor-pointer px-1 font-mono text-[12px] leading-none text-[var(--dark-2)] hover:text-white"
+          >
+            ×
+          </button>
         </div>
       )}
     </div>

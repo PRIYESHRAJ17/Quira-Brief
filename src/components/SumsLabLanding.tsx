@@ -21,7 +21,10 @@ function useScrambleText(target: string, active: boolean) {
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReduced) {
+    const skipPreloader =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("skipPreloader") === "1";
+    if (prefersReduced || skipPreloader) {
       setText(target);
       return;
     }
@@ -159,15 +162,15 @@ export function SumsLabLanding({
         className="relative flex min-h-[calc(100vh-56px)] flex-col justify-between overflow-hidden border-b border-[var(--line)] bg-[var(--bg)]"
       >
         {/* Real Three.js 3D WebGL Polycube Canvas behind headline */}
-        <div className="absolute inset-0 z-0 opacity-30 md:opacity-95">
+        <div aria-hidden="true" className="absolute inset-0 z-0 opacity-30 md:opacity-95">
           <HeroCubesCanvas scrollProgress={heroProgress} />
         </div>
 
         {/* Hero Foreground Grid */}
-        <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-[1440px] flex-1 flex-col justify-between px-6 py-12 lg:px-16 lg:py-16">
+        <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-[1440px] flex-1 flex-col justify-between px-6 pb-12 pt-16 sm:py-12 lg:px-16 lg:py-16">
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
             <div className="lg:col-span-8">
-              <h1 className="font-[family-name:var(--font-display)] text-[44px] font-normal leading-[0.94] tracking-[-0.028em] text-[var(--ink)] sm:text-[74px] sm:leading-[0.92] lg:text-[96px]">
+              <h1 className="font-[family-name:var(--font-display)] text-[42px] font-normal leading-[0.95] tracking-[-0.028em] text-[var(--ink)] sm:text-[68px] sm:leading-[0.93] lg:text-[74px] xl:text-[96px]">
                 <span className="block">Turn vague</span>
                 <span className="block sm:pl-12 lg:pl-20">requests</span>
                 <span className="block sm:pl-4 lg:pl-10">into</span>

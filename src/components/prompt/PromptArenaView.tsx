@@ -53,8 +53,8 @@ export function PromptArenaView({
   onNotify,
 }: PromptArenaViewProps) {
   const [blindMode, setBlindMode] = useState(true);
-  const [swapped, setSwapped] = useState(false);
-  const [vote, setVote] = useState<ArenaVote>(null);
+  const [swappedByMatchup, setSwappedByMatchup] = useState<Record<string, boolean>>({});
+  const [votesByMatchup, setVotesByMatchup] = useState<Record<string, ArenaVote>>({});
   const [expandedSide, setExpandedSide] = useState<"left" | "right" | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -62,6 +62,16 @@ export function PromptArenaView({
     matchups.find((m) => m.id === activeMatchupId && !m.disabled) ??
     matchups.find((m) => !m.disabled) ??
     matchups[0]!;
+
+  const swapped = Boolean(swappedByMatchup[matchup.id]);
+  const vote = votesByMatchup[matchup.id] ?? null;
+  const setVote = (nextVote: ArenaVote) => {
+    setVotesByMatchup((prev) => ({ ...prev, [matchup.id]: nextVote }));
+  };
+  const toggleSwap = () => {
+    setSwappedByMatchup((prev) => ({ ...prev, [matchup.id]: !prev[matchup.id] }));
+    setVote(null);
+  };
 
   const sideA = swapped ? matchup.right : matchup.left;
   const sideB = swapped ? matchup.left : matchup.right;
@@ -97,7 +107,6 @@ export function PromptArenaView({
 
   const switchMatchup = (id: string) => {
     onSelectMatchup(id);
-    setVote(null);
     setExpandedSide(null);
   };
 
@@ -232,10 +241,7 @@ export function PromptArenaView({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setSwapped((s) => !s);
-                setVote(null);
-              }}
+              onClick={toggleSwap}
               className="inline-flex h-7 cursor-pointer items-center gap-1 border border-[var(--line)] bg-[var(--bg)] px-2 font-mono text-[9px] uppercase text-[var(--ink)] hover:border-[var(--ink)]"
             >
               <ArrowLeftRight className="h-3 w-3" />

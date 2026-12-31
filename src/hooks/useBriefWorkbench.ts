@@ -95,7 +95,53 @@ function createEmptyStages(): PipelineStageState[] {
 }
 
 const SESSION_CACHE_KEY = "qb_analyze_cache_v1";
+const ACTIVE_WB_STORAGE_KEY = "qb_active_workbench_v1";
 const MAX_CACHE_ENTRIES = 15;
+const VALID_TABS: WorkbenchTab[] = ["triage", "brief", "checklist", "questions", "prompt"];
+
+function parseWorkbenchHash(hash: string): { sessionId: string | null; tab: WorkbenchTab | null } {
+  const clean = hash.replace(/^#/, "");
+  if (!clean.startsWith("wb=")) return { sessionId: null, tab: null };
+  const params = new URLSearchParams(clean);
+  const sessionId = params.get("wb");
+  const rawTab = params.get("tab") as WorkbenchTab | null;
+  const tab = rawTab && VALID_TABS.includes(rawTab) ? rawTab : null;
+  return { sessionId: sessionId || null, tab };
+}
+
+function formatWorkbenchHash(sessionId: string, tab: WorkbenchTab): string {
+  return `#wb=${encodeURIComponent(sessionId)}&tab=${tab}`;
+}
+
+function saveActiveWorkbenchState(sessionId: string | null, tab: WorkbenchTab): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!sessionId) {
+      window.sessionStorage.removeItem(ACTIVE_WB_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(ACTIVE_WB_STORAGE_KEY, JSON.stringify({ sessionId, tab }));
+    }
+  } catch {
+    // Ignore privacy-mode storage errors
+  }
+}
+
+function readActiveWorkbenchState(): { sessionId: string; tab: WorkbenchTab } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(ACTIVE_WB_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { sessionId?: string; tab?: string };
+    if (typeof parsed.sessionId !== "string" || !parsed.sessionId) return null;
+    const tab =
+      parsed.tab && VALID_TABS.includes(parsed.tab as WorkbenchTab)
+        ? (parsed.tab as WorkbenchTab)
+        : "triage";
+    return { sessionId: parsed.sessionId, tab };
+  } catch {
+    return null;
+  }
+}
 
 function readSessionCache(): Map<string, AnalyzeCompletePayload> {
   const map = new Map<string, AnalyzeCompletePayload>();
@@ -135,7 +181,7 @@ function generateId(): string {
 
 export function useBriefWorkbench() {
   const [view, setView] = useState<WorkbenchView>("intake");
-  const [rawInput, setRawInput] = useState<string>(JUDGE_PRESETS[0]!.text);
+  const [rawInput, setRawInputState] = useState<string>(JUDGE_PRESETS[0]!.text);
   const [piiShieldEnabled, setPiiShieldEnabled] = useState<boolean>(true);
   const [engineMode, setEngineMode] = useState<EngineMode>("auto");
 
@@ -145,7 +191,11 @@ export function useBriefWorkbench() {
 
   const [activeSession, setActiveSession] = useState<BriefSession | null>(null);
   const [savedSessions, setSavedSessions] = useState<BriefSession[]>([]);
-  const [activeTab, setActiveTab] = useState<WorkbenchTab>("triage");
+  const [activeTab, setActiveTabState] = useState<WorkbenchTab>("triage");
+  const [promptSubViewRequest, setPromptSubViewRequest] = useState<{
+    view: "grill" | "studio" | "history";
+    nonce: number;
+  } | null>(null);
   const [selectedDimension, setSelectedDimension] = useState<BriefDimension | null>(null);
   const [activeCitation, setActiveCitation] = useState<ActiveCitation | null>(null);
   const [hoveredLiftPoints, setHoveredLiftPoints] = useState<number>(0);
@@ -160,14 +210,66 @@ export function useBriefWorkbench() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editSnapshotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const studioSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedSessionsRef = useRef<BriefSession[]>([]);
+  const activeSessionRef = useRef<BriefSession | null>(null);
+
+  useEffect(() => {
+    savedSessionsRef.current = savedSessions;
+  }, [savedSessions]);
+
+  useEffect(() => {
+    activeSessionRef.current = activeSession;
+  }, [activeSession]);
+
+  const setRawInput = useCallback((val: string) => {
+    setRawInputState(val);
+    setPipelineStages(createEmptyStages());
+  }, []);
+
+  const pushWbHistory = useCallback((sessionId: string, tab: WorkbenchTab, replace = false) => {
+    if (typeof window === "undefined") return;
+    const nextHash = formatWorkbenchHash(sessionId, tab);
+    saveActiveWorkbenchState(sessionId, tab);
+    const state = { qbView: "workbench", sessionId, tab };
+    if (window.location.hash === nextHash && !replace) return;
+    if (replace) {
+      window.history.replaceState(state, "", `${window.location.pathname}${window.location.search}${nextHash}`);
+    } else {
+      window.history.pushState(state, "", `${window.location.pathname}${window.location.search}${nextHash}`);
+    }
+  }, []);
+
+  const setActiveTab = useCallback(
+    (tab: WorkbenchTab) => {
+      setActiveTabState(tab);
+      const cur = activeSessionRef.current;
+      if (cur) {
+        pushWbHistory(cur.id, tab, false);
+      }
+    },
+    [pushWbHistory]
+  );
+
+  const openPromptSubView = useCallback(
+    (sub: "grill" | "studio" | "history") => {
+      setPromptSubViewRequest({ view: sub, nonce: Date.now() });
+      setActiveTab("prompt");
+    },
+    [setActiveTab]
+  );
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2600);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2400);
   }, []);
 
-  // Read ?engine=local (saves free Gemini quota during automated/visual testing) and load IndexedDB sessions
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastMessage(null);
+  }, []);
+
+  // Read ?engine=local, load IndexedDB sessions, and restore active workbench on F5 reload
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -177,8 +279,60 @@ export function useBriefWorkbench() {
       }
     }
     responseCacheRef.current = readSessionCache();
-    void listBriefSessions().then((rows) => setSavedSessions(rows));
+    void listBriefSessions().then((rows) => {
+      setSavedSessions(rows);
+      savedSessionsRef.current = rows;
+      if (typeof window === "undefined" || rows.length === 0) return;
+      const fromHash = parseWorkbenchHash(window.location.hash);
+      const fromStorage = readActiveWorkbenchState();
+      const targetId = fromHash.sessionId ?? fromStorage?.sessionId ?? null;
+      const targetTab = fromHash.tab ?? fromStorage?.tab ?? "triage";
+      if (!targetId) return;
+      const cleanHash = window.location.hash.replace(/^#/, "");
+      const isLandingHash = ["hero", "dimensions", "pipeline", "proof", "compiler"].includes(cleanHash);
+      if (isLandingHash && !fromHash.sessionId) return;
+      const found = rows.find((s) => s.id === targetId);
+      if (found) {
+        setActiveSession(found);
+        activeSessionRef.current = found;
+        setRawInputState(found.rawSource);
+        setActiveTabState(targetTab);
+        setView("workbench");
+        saveActiveWorkbenchState(found.id, targetTab);
+        if (!fromHash.sessionId) {
+          window.history.replaceState(
+            { qbView: "workbench", sessionId: found.id, tab: targetTab },
+            "",
+            `${window.location.pathname}${window.location.search}${formatWorkbenchHash(found.id, targetTab)}`
+          );
+        }
+      }
+    });
+
+    const onPopState = () => {
+      const parsed = parseWorkbenchHash(window.location.hash);
+      if (parsed.sessionId) {
+        const found =
+          (activeSessionRef.current?.id === parsed.sessionId ? activeSessionRef.current : null) ??
+          savedSessionsRef.current.find((s) => s.id === parsed.sessionId);
+        if (found) {
+          const nextTab = parsed.tab ?? "triage";
+          setActiveSession(found);
+          setActiveTabState(nextTab);
+          setView("workbench");
+          saveActiveWorkbenchState(found.id, nextTab);
+          return;
+        }
+      }
+      setView("intake");
+      setHoveredLiftPoints(0);
+      setActiveCitation(null);
+      saveActiveWorkbenchState(null, "triage");
+    };
+    window.addEventListener("popstate", onPopState);
+
     return () => {
+      window.removeEventListener("popstate", onPopState);
       abortRef.current?.abort();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (editSnapshotTimerRef.current) clearTimeout(editSnapshotTimerRef.current);
@@ -234,6 +388,7 @@ export function useBriefWorkbench() {
 
       const normalized = normalizeSourceText(sourceText);
       if (normalized.signalQuality !== "valid") {
+        setPipelineStages(createEmptyStages());
         setStreamError(
           normalized.signalReason ?? "Input could not be analyzed. Paste a readable project request."
         );
@@ -284,8 +439,9 @@ export function useBriefWorkbench() {
           createVersionSnapshot(session, 1, "initial", "Initial compiled brief"),
         ];
         await persistSession(session);
-        setActiveTab("triage");
+        setActiveTabState("triage");
         setView("workbench");
+        pushWbHistory(session.id, "triage", false);
         showToast("Loaded verified brief from local cache (0 API calls)");
         return;
       }
@@ -363,8 +519,9 @@ export function useBriefWorkbench() {
         ];
 
         await persistSession(session);
-        setActiveTab("triage");
+        setActiveTabState("triage");
         setView("workbench");
+        pushWbHistory(session.id, "triage", false);
         showToast(
           complete.audit.engine === "gemini+ts"
             ? `Verified with ${complete.audit.modelUsed ?? "Gemini"} + TS Firewall`
@@ -381,7 +538,7 @@ export function useBriefWorkbench() {
         setIsStreaming(false);
       }
     },
-    [rawInput, engineMode, piiShieldEnabled, persistSession, showToast]
+    [rawInput, engineMode, piiShieldEnabled, persistSession, pushWbHistory, setRawInput, showToast]
   );
 
   const loadPreset = useCallback((presetId: string) => {
@@ -449,7 +606,16 @@ export function useBriefWorkbench() {
             resolvedAt: new Date().toISOString(),
           };
         });
-        return { ...s, claims };
+        const resolvedDim = s.claims.find((c) => c.id === claimId)?.dim;
+        const hasRemainingOpenOnDim = resolvedDim
+          ? claims.some((c) => c.dim === resolvedDim && c.status !== "confirmed")
+          : true;
+        const questions = s.questions.map((q) =>
+          q.linkedClaimId === claimId || (!hasRemainingOpenOnDim && q.dim === resolvedDim)
+            ? { ...q, answered: true }
+            : q
+        );
+        return { ...s, claims, questions };
       }, { reason: "resolve_claim", label: "Confirmed requirement" });
       setHoveredLiftPoints(0);
       showToast("Requirement confirmed & readiness updated");
@@ -558,10 +724,26 @@ export function useBriefWorkbench() {
 
   const updateBriefEdit = useCallback(
     (dim: BriefDimension, value: string) => {
-      mutateActiveSession((s) => ({
-        ...s,
-        briefEdits: { ...s.briefEdits, [dim]: value },
-      }));
+      mutateActiveSession((s) => {
+        const nextEdits = { ...s.briefEdits, [dim]: value };
+        const trimmed = value.trim();
+        const isCleanEdit =
+          trimmed.length >= 12 &&
+          !/^to be confirmed/i.test(trimmed) &&
+          lintBriefText(trimmed).length === 0;
+        const questions = isCleanEdit
+          ? s.questions.map((q) =>
+              q.dim === dim && !q.linkedConflictId && !q.linkedTrapId
+                ? { ...q, answered: true }
+                : q
+            )
+          : s.questions;
+        return {
+          ...s,
+          briefEdits: nextEdits,
+          questions,
+        };
+      });
       if (editSnapshotTimerRef.current) clearTimeout(editSnapshotTimerRef.current);
       editSnapshotTimerRef.current = setTimeout(() => {
         setActiveSession((prev) => {
@@ -935,15 +1117,17 @@ export function useBriefWorkbench() {
       const found = savedSessions.find((s) => s.id === id);
       if (!found) return;
       setActiveSession(found);
-      setRawInput(found.rawSource);
-      setActiveTab("triage");
+      activeSessionRef.current = found;
+      setRawInputState(found.rawSource);
+      setActiveTabState("triage");
       setSelectedDimension(null);
       setActiveCitation(null);
       setIsSessionsDrawerOpen(false);
       setView("workbench");
+      pushWbHistory(found.id, "triage", false);
       showToast(`Opened saved brief: ${found.title}`);
     },
-    [savedSessions, showToast]
+    [savedSessions, pushWbHistory, showToast]
   );
 
   const removeSession = useCallback(
@@ -953,6 +1137,14 @@ export function useBriefWorkbench() {
       if (activeSession?.id === id) {
         setActiveSession(null);
         setView("intake");
+        saveActiveWorkbenchState(null, "triage");
+        if (typeof window !== "undefined") {
+          window.history.replaceState(
+            { qbView: "intake" },
+            "",
+            `${window.location.pathname}${window.location.search}`
+          );
+        }
       }
       showToast("Saved brief deleted");
     },
@@ -962,12 +1154,18 @@ export function useBriefWorkbench() {
   const wipePrivacyData = useCallback(async () => {
     await wipeAllBriefSessions();
     responseCacheRef.current.clear();
+    saveActiveWorkbenchState(null, "triage");
     if (typeof window !== "undefined") {
       try {
         window.sessionStorage.removeItem(SESSION_CACHE_KEY);
       } catch {
         // Ignore privacy-mode storage errors
       }
+      window.history.replaceState(
+        { qbView: "intake" },
+        "",
+        `${window.location.pathname}${window.location.search}`
+      );
     }
     setSavedSessions([]);
     setActiveSession(null);
@@ -980,6 +1178,14 @@ export function useBriefWorkbench() {
     setView("intake");
     setHoveredLiftPoints(0);
     setActiveCitation(null);
+    saveActiveWorkbenchState(null, "triage");
+    if (typeof window !== "undefined" && window.location.hash.startsWith("#wb=")) {
+      window.history.pushState(
+        { qbView: "intake" },
+        "",
+        `${window.location.pathname}${window.location.search}`
+      );
+    }
   }, []);
 
   return {
@@ -999,6 +1205,8 @@ export function useBriefWorkbench() {
     savedSessions,
     activeTab,
     setActiveTab,
+    promptSubViewRequest,
+    openPromptSubView,
     selectedDimension,
     setSelectedDimension,
     activeCitation,
@@ -1010,6 +1218,7 @@ export function useBriefWorkbench() {
     revisionGate,
     toastMessage,
     showToast,
+    dismissToast,
     isPayloadModalOpen,
     setIsPayloadModalOpen,
     isProofModalOpen,

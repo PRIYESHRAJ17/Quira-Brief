@@ -231,15 +231,15 @@ export function ProofDarkScene() {
         el.classList.toggle("on", reach >= yTarget - 220);
       });
 
-      // Row 1: 12 tall .tick bars — first 3 stay orange (.keep), 9 collapse to show blocked fabrications
+      // Row 1: 12 tall .tick bars — first 3 stay orange (.keep), 9 step down cleanly without collapsing to 2px slivers
       const p1 = prog(NODE_Y[0]!);
       let gone = 0;
       dayRefs.current.forEach((el, i) => {
         if (!el || i < 3) return;
         const t = ease(clamp(p1 * 1.6 - (11 - i) * 0.1));
         if (t > 0.5) gone++;
-        el.style.transform = `translateY(${(t * 26).toFixed(1)}px) scaleY(${(1 - t * 0.85).toFixed(3)})`;
-        el.style.opacity = (1 - t * 0.8).toFixed(3);
+        el.style.transform = `translateY(${(t * 14).toFixed(1)}px) scaleY(${(1 - t * 0.62).toFixed(3)})`;
+        el.style.opacity = (1 - t * 0.45).toFixed(3);
       });
 
       // Row 2: 100-cell matrix lights up 98 cells on scroll
@@ -395,7 +395,7 @@ export function ProofDarkScene() {
   };
 
   return (
-    <section id="proof" data-dark-band="true" className="pf-section dark">
+    <section id="proof" data-dark-band="true" className="pf-section dark scroll-mt-14">
       {/* Desktop: Exact SumsLab 1440px Scroll-Threaded Dark Canvas */}
       <div ref={outerRef} className="pf-outer hidden md:flex">
         <div ref={wrapRef} className="pf-wrap">
@@ -532,7 +532,22 @@ export function ProofDarkScene() {
                     ref={(el) => {
                       dayRefs.current[i] = el;
                     }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${i < 3 ? `Tier 0${i + 1}` : `Blocked #0${i - 2}`}: ${lbl}`}
                     className={`tick${i < 3 ? " keep" : ""}${pickedKey === key ? " pick" : ""}`}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        pickCell(0, key, [
+                          i < 3 ? `${lbl} — active` : `${lbl} — intercepted`,
+                          i < 3
+                            ? "Passed exact substring verification"
+                            : "Zero offset found → blocked claim",
+                          i < 3 ? "src/lib/firewall/verifier.ts" : "audit.blockedClaims[]",
+                        ]);
+                      }
+                    }}
                     onMouseEnter={(e) =>
                       showCellAim(
                         0,
@@ -625,7 +640,22 @@ export function ProofDarkScene() {
                     ref={(el) => {
                       flowRefs.current[idx] = el;
                     }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={isQueue ? `Review queue cell #${idx + 1}` : `Vague term ${term}`}
                     className={`${isQueue ? "q" : ""}${pickedKey === key ? " pick" : ""}`}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        pickCell(1, key, [
+                          isQueue ? `Edge phrase #${idx + 1} — queued` : `Term “${term}” — caught`,
+                          isQueue
+                            ? "Escalated to client clarification question"
+                            : "Flagged before quoting scope",
+                          "src/data/vagueness-lexicon.json",
+                        ]);
+                      }
+                    }}
                     onMouseEnter={(e) =>
                       showCellAim(
                         1,
@@ -735,7 +765,20 @@ export function ProofDarkScene() {
                     ref={(el) => {
                       hourRefs.current[idx] = el;
                     }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Deterministic check #${String(idx + 1).padStart(2, "0")}: ${rule}`}
                     className={pickedKey === key ? "pick" : ""}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        pickCell(2, key, [
+                          `Check #${String(idx + 1).padStart(2, "0")} — ${rule}`,
+                          "Executed deterministically in <1 ms",
+                          "src/lib/firewall/proof-bench.ts",
+                        ]);
+                      }
+                    }}
                     onMouseEnter={(e) =>
                       showCellAim(
                         2,

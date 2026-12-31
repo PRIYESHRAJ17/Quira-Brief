@@ -65,7 +65,7 @@ export function CompilerStudioModal({
       className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-[rgba(39,38,37,0.78)] p-3 sm:items-center sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Live Brief Compiler Studio"
+      aria-labelledby="qb-compiler-dialog-title"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -81,7 +81,10 @@ export function CompilerStudioModal({
             <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
               Live Brief Compiler · Zero-Invention Firewall
             </div>
-            <h2 className="mt-1 font-[family-name:var(--font-display)] text-[26px] font-normal leading-none tracking-[-0.02em] text-[var(--ink)] sm:text-[32px]">
+            <h2
+              id="qb-compiler-dialog-title"
+              className="mt-1 font-[family-name:var(--font-display)] text-[26px] font-normal leading-none tracking-[-0.02em] text-[var(--ink)] sm:text-[32px]"
+            >
               Run it on your request<span className="text-[var(--acc)]">.</span>
             </h2>
           </div>
@@ -110,22 +113,23 @@ export function CompilerStudioModal({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
-              <span className="num text-[var(--ink-2)]">
-                <strong className="text-[var(--ink)]">{livePreview.words}</strong> words
+              <span className="num whitespace-nowrap text-[var(--ink-2)]">
+                <strong className="text-[var(--ink)]">{livePreview.words}</strong>{" "}
+                {livePreview.words === 1 ? "word" : "words"}
               </span>
               <span className="text-[var(--ink-3)]">·</span>
-              <span className="num text-[var(--ink-2)]">
+              <span className="num whitespace-nowrap text-[var(--ink-2)]">
                 <strong className={livePreview.vaguenessCount > 0 ? "text-[var(--acc)]" : "text-[var(--ink)]"}>
                   {livePreview.vaguenessCount}
                 </strong>{" "}
                 vague
               </span>
               <span className="text-[var(--ink-3)]">·</span>
-              <span className="num text-[var(--ink-2)]">
+              <span className="num whitespace-nowrap text-[var(--ink-2)]">
                 <strong className={livePreview.trapCount > 0 ? "text-[var(--warn)]" : "text-[var(--ink)]"}>
                   {livePreview.trapCount}
                 </strong>{" "}
-                traps
+                {livePreview.trapCount === 1 ? "trap" : "traps"}
               </span>
               <span className="text-[var(--ink-3)]">·</span>
               <span className="num text-[var(--ink-2)]">
@@ -187,6 +191,7 @@ export function CompilerStudioModal({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                aria-pressed={piiShieldEnabled}
                 onClick={onTogglePiiShield}
                 className={`btn--ghost h-8 px-2.5 text-[10px] ${
                   piiShieldEnabled
@@ -214,6 +219,7 @@ export function CompilerStudioModal({
               <div className="inline-flex border border-[var(--line)]">
                 <button
                   type="button"
+                  aria-pressed={engineMode === "auto"}
                   onClick={() => onChangeEngineMode("auto")}
                   className={`h-8 px-2.5 font-mono text-[10px] uppercase tracking-[0.04em] transition-colors ${
                     engineMode === "auto"
@@ -225,6 +231,7 @@ export function CompilerStudioModal({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={engineMode === "local"}
                   onClick={() => onChangeEngineMode("local")}
                   className={`h-8 border-l border-[var(--line)] px-2.5 font-mono text-[10px] uppercase tracking-[0.04em] transition-colors ${
                     engineMode === "local"
@@ -280,7 +287,7 @@ export function CompilerStudioModal({
                     </span>
                   )}
                 </div>
-                <p className="truncate pl-5 font-mono text-[9px] text-[var(--ink-2)]">
+                <p className="pl-5 font-mono text-[9.5px] leading-snug text-[var(--ink-2)]">
                   {stage.detail}
                 </p>
               </div>

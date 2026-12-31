@@ -85,24 +85,41 @@ function buildSegments(
     });
   }
 
-  // Conflict pairs
+  // Conflict pairs (only unresolved conflicts keep red double-underline)
   for (const cf of session.conflicts) {
-    cands.push({
-      start: Math.max(0, Math.min(source.length, cf.quoteA.start)),
-      end: Math.max(0, Math.min(source.length, cf.quoteA.end)),
-      kind: "conflict",
-      priority: cf.resolved ? 1 : 3,
-      label: cf.resolved ? `Resolved conflict: ${cf.title}` : `Blocker conflict: ${cf.title}`,
-      mismatch: cf.mismatch,
-    });
-    cands.push({
-      start: Math.max(0, Math.min(source.length, cf.quoteB.start)),
-      end: Math.max(0, Math.min(source.length, cf.quoteB.end)),
-      kind: "conflict",
-      priority: cf.resolved ? 1 : 3,
-      label: cf.resolved ? `Resolved conflict: ${cf.title}` : `Blocker conflict: ${cf.title}`,
-      mismatch: cf.mismatch,
-    });
+    if (cf.resolved) {
+      cands.push({
+        start: Math.max(0, Math.min(source.length, cf.quoteA.start)),
+        end: Math.max(0, Math.min(source.length, cf.quoteA.end)),
+        kind: "confirmed",
+        priority: 1,
+        label: `Resolved conflict: ${cf.title}`,
+      });
+      cands.push({
+        start: Math.max(0, Math.min(source.length, cf.quoteB.start)),
+        end: Math.max(0, Math.min(source.length, cf.quoteB.end)),
+        kind: "confirmed",
+        priority: 1,
+        label: `Resolved conflict: ${cf.title}`,
+      });
+    } else {
+      cands.push({
+        start: Math.max(0, Math.min(source.length, cf.quoteA.start)),
+        end: Math.max(0, Math.min(source.length, cf.quoteA.end)),
+        kind: "conflict",
+        priority: 3,
+        label: `Blocker conflict: ${cf.title}`,
+        mismatch: cf.mismatch,
+      });
+      cands.push({
+        start: Math.max(0, Math.min(source.length, cf.quoteB.start)),
+        end: Math.max(0, Math.min(source.length, cf.quoteB.end)),
+        kind: "conflict",
+        priority: 3,
+        label: `Blocker conflict: ${cf.title}`,
+        mismatch: cf.mismatch,
+      });
+    }
   }
 
   // Build sweep-line non-overlapping intervals
@@ -230,7 +247,11 @@ export function SourceProofPane({
     return sliceSegs.map((seg) => {
       const clampedStart = Math.max(seg.start, startOffset);
       const clampedEnd = Math.min(seg.end, endOffset);
-      const displayText = session.maskedSource.slice(clampedStart, clampedEnd);
+      const rawSlice = session.maskedSource.slice(clampedStart, clampedEnd);
+      const displayText =
+        showRehydrated && session.piiMap.length > 0
+          ? rehydrateText(rawSlice, session.piiMap)
+          : rawSlice;
 
       if (seg.kind === "plain" && !seg.isActiveCitation) {
         return <span key={`${clampedStart}-${clampedEnd}`}>{displayText}</span>;
@@ -355,16 +376,30 @@ export function SourceProofPane({
         </span>
       </div>
 
+      {/* Persistent Post-Compile Truncation Warning Banner */}
+      {session.wasTruncated && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 border-b border-[var(--warn)] bg-[var(--warn-bg)] px-4 py-2.5 font-mono text-[10.5px] leading-snug text-[var(--warn)]"
+        >
+          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            <strong>Input truncated:</strong>{" "}
+            {session.maskedSource.length.toLocaleString()} chars analyzed ·{" "}
+            {Math.max(0, session.originalLength - session.maskedSource.length).toLocaleString()}{" "}
+            chars dropped (limit 15,000 chars). Split long briefs into sections for full coverage.
+          </span>
+        </div>
+      )}
+
       {/* Main Annotated Source Body */}
       <div className="relative max-h-[540px] flex-1 overflow-y-auto p-4 sm:p-5">
-        {showRehydrated ? (
-          <div className="dot-grid border border-[var(--line)] bg-[var(--paper-pure)] p-4 font-mono text-[13px] leading-[1.7] whitespace-pre-wrap break-words text-[var(--ink)]">
-            <div className="mb-2 border-b border-[var(--line)] pb-1.5 font-mono text-[10px] uppercase text-[var(--ok)]">
-              Locally Re-hydrated View (Restored in browser — never sent to Gemini)
-            </div>
-            {rehydrateText(session.maskedSource, session.piiMap)}
+        {showRehydrated && session.piiMap.length > 0 && (
+          <div className="mb-2 border border-[var(--ok)] bg-[var(--ok-bg)] px-3 py-1.5 font-mono text-[10px] uppercase text-[var(--ok)]">
+            Locally Re-hydrated View — highlights &amp; [1]/[2] quote anchors preserved (never sent to Gemini)
           </div>
-        ) : viewMode === "raw" ? (
+        )}
+        {viewMode === "raw" ? (
           <div
             onMouseUp={handleMouseUpRaw}
             className="dot-grid border border-[var(--line)] bg-[var(--paper-pure)] p-4 font-mono text-[13px] leading-[1.85] whitespace-pre-wrap break-words text-[var(--ink)] select-text"
@@ -493,7 +528,13 @@ export function SourceProofPane({
             <span>
               Firewall Intercept Log · {session.audit.blockedClaims.length} blocked ·{" "}
               {session.audit.downgradedClaims.length} downgraded ·{" "}
-              {session.audit.stageTimingsMs.total}ms
+              {Math.round(
+                session.audit.stageTimingsMs.stage1PreScan +
+                  session.audit.stageTimingsMs.stage2aMiner +
+                  session.audit.stageTimingsMs.stage2bSkeptic +
+                  session.audit.stageTimingsMs.stage3Firewall
+              )}
+              ms
             </span>
           </span>
           {auditOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}

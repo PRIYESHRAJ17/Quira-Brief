@@ -179,6 +179,23 @@ export function buildRollbackSession(
     briefEdits,
   });
 
+  // Reconcile Prompt Studio state so rolling back to an earlier snapshot
+  // never leaves stale Grill-Me answers or cached optimized prompts behind
+  // (prevents split-brain between HARD STOP and <personalized_interview_specs>).
+  const targetHasGrillClaims = claims.some(
+    (c) =>
+      c.status === "confirmed" &&
+      c.provenance === "human" &&
+      /^Grill-Me\b/i.test(c.title)
+  );
+  const reconciledStudioState = session.promptStudioState
+    ? {
+        ...session.promptStudioState,
+        grillAnswers: targetHasGrillClaims ? session.promptStudioState.grillAnswers : {},
+        cachedOptimized: undefined,
+      }
+    : undefined;
+
   const restoredBase: BriefSession = {
     ...session,
     claims,
@@ -186,6 +203,7 @@ export function buildRollbackSession(
     dependencyTraps,
     questions,
     briefEdits,
+    promptStudioState: reconciledStudioState,
     readiness,
     updatedAt: new Date().toISOString(),
   };

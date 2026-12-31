@@ -48,7 +48,7 @@ export function PayloadInspectorModal({
       className="fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(39,38,37,0.72)] p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Inspect Outgoing AI Payload"
+      aria-labelledby="qb-payload-dialog-title"
       onClick={onClose}
     >
       <div
@@ -60,7 +60,7 @@ export function PayloadInspectorModal({
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--line)] px-5">
           <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.06em]">
             <span className="inline-block h-2 w-2 bg-[var(--acc)]" />
-            <span className="font-semibold text-[var(--ink)]">Payload Inspector</span>
+            <span id="qb-payload-dialog-title" className="font-semibold text-[var(--ink)]">Payload Inspector</span>
             <span className="text-[var(--ink-2)]">/ POST /api/analyze</span>
           </div>
           <button
@@ -79,7 +79,7 @@ export function PayloadInspectorModal({
               <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-2)]">
                 01 / Raw Local Input (Never leaves browser when shielded)
               </span>
-              <span className="num font-mono text-[10px] text-[var(--ink-2)]">
+              <span className="num shrink-0 whitespace-nowrap font-mono text-[10px] text-[var(--ink-2)]">
                 {rawText.length} chars
               </span>
             </div>
@@ -156,7 +156,7 @@ export function FirewallProofModal({ open, onClose }: ProofBenchModalProps) {
       className="fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(39,38,37,0.78)] p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Deterministic Firewall Proof Bench"
+      aria-labelledby="qb-proof-dialog-title"
       onClick={onClose}
     >
       <div
@@ -168,7 +168,7 @@ export function FirewallProofModal({ open, onClose }: ProofBenchModalProps) {
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--dark-line)] px-5">
           <div className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.06em]">
             <span className="inline-block h-2 w-2 bg-[var(--acc)]" />
-            <span className="font-semibold">Stage 3 Firewall Proof Bench</span>
+            <span id="qb-proof-dialog-title" className="font-semibold">Stage 3 Firewall Proof Bench</span>
             <span className="text-[var(--dark-2)]">/ Pure TS · 0 API Calls</span>
           </div>
           <button
@@ -269,7 +269,7 @@ export function SessionsDrawer({
       className="fixed inset-0 z-[80] flex justify-end bg-[rgba(39,38,37,0.64)]"
       role="dialog"
       aria-modal="true"
-      aria-label="Saved Brief Sessions"
+      aria-labelledby="qb-sessions-dialog-title"
       onClick={onClose}
     >
       <div
@@ -279,7 +279,7 @@ export function SessionsDrawer({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--line)] px-5">
-          <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em]">
+          <div id="qb-sessions-dialog-title" className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em]">
             Local IndexedDB History <span className="num text-[var(--acc)]">({sessions.length})</span>
           </div>
           <button
@@ -313,6 +313,14 @@ export function SessionsDrawer({
                       </div>
                       <div className="mt-0.5 font-mono text-[10px] uppercase text-[var(--ink-2)]">
                         {s.detectedDomain} · {s.audit.engine}
+                      </div>
+                      <div className="num mt-0.5 font-mono text-[9.5px] text-[var(--ink-off)]">
+                        {new Date(s.updatedAt || s.createdAt).toLocaleString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </div>
                     </div>
                     <span className="num shrink-0 border border-[var(--line)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)]">

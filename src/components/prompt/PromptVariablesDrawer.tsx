@@ -7,6 +7,8 @@ interface PromptVariablesDrawerProps {
   variables: PromptVariable[];
   bindings: Record<string, string>;
   unresolvedVariables: string[];
+  liveScore?: number;
+  liveGrade?: string;
   onChangeBinding: (key: string, value: string) => void;
   onResetBindings: () => void;
   onJumpToDimension?: (dim: string) => void;
@@ -16,6 +18,8 @@ export function PromptVariablesDrawer({
   variables,
   bindings,
   unresolvedVariables,
+  liveScore,
+  liveGrade,
   onChangeBinding,
   onResetBindings,
   onJumpToDimension,
@@ -28,10 +32,10 @@ export function PromptVariablesDrawer({
     unresolvedVariables.length > 0
       ? `${unresolvedVariables.length} TBC Open`
       : requiredVars.length > 0
-        ? `${filledRequired}/${requiredVars.length} Required Bound`
-        : filledCount > 0
-          ? `${filledCount} Optional Set`
-          : `0 Required · ${optionalVars.length} Optional`;
+        ? `${filledRequired}/${requiredVars.length} Bound`
+        : optionalVars.length > 0
+          ? `${filledCount}/${optionalVars.length} Bound`
+          : `0/0 Bound`;
 
   return (
     <div className="tick bg-[var(--paper-pure)] p-4">
@@ -40,7 +44,12 @@ export function PromptVariablesDrawer({
           <Variable className="h-3.5 w-3.5 text-[var(--acc)]" />
           <span>Interactive Template Variables ({`{{KEY}}`})</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {typeof liveScore === "number" && (
+            <span className="num border border-[var(--line)] bg-[var(--bg)] px-2 py-0.5 font-mono text-[9px] font-semibold uppercase text-[var(--ink)]">
+              Score {liveScore}/100{liveGrade ? ` · ${liveGrade}` : ""}
+            </span>
+          )}
           <span
             className={`num border px-2 py-0.5 font-mono text-[9px] uppercase ${
               unresolvedVariables.length > 0

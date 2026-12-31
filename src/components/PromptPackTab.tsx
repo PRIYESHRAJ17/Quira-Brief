@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -68,6 +68,7 @@ interface PromptPackTabProps {
   session: BriefSession;
   artifacts: CompiledArtifacts;
   revisionGate: RevisionGateReport;
+  subViewRequest?: { view: "grill" | "studio" | "history"; nonce: number } | null;
   onRollback: (targetVersion: number) => void;
   onSyncGrillToBrief?: (
     updates: Array<{ dim: BriefDimension; label: string; value: string; isCustom?: boolean }>
@@ -132,6 +133,7 @@ export function PromptPackTab({
   session,
   artifacts,
   revisionGate,
+  subViewRequest,
   onRollback,
   onSyncGrillToBrief,
   onTightenVagueSpecs,
@@ -181,7 +183,11 @@ export function PromptPackTab({
   const [lastSyncedGrillSig, setLastSyncedGrillSig] = useState<string>("");
   const [arenaMatchupId, setArenaMatchupId] = useState<string>("grill_before_after");
 
-  const [subView, setSubView] = useState<StudioSubView>("studio");
+  const [subView, setSubView] = useState<StudioSubView>(
+    subViewRequest?.view ?? "studio"
+  );
+  const [showAllStudioWarnings, setShowAllStudioWarnings] = useState(false);
+  const lastSubViewNonceRef = useRef<number | null>(subViewRequest?.nonce ?? null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [optimizedState, setOptimizedState] = useState<CachedOptimizedPromptState | null>(
@@ -192,6 +198,33 @@ export function PromptPackTab({
   );
   const [pendingLocalOptNonce, setPendingLocalOptNonce] = useState<number>(0);
   const lastSessionIdRef = useRef<string>(session.id);
+
+  // Honor explicit sub-tab jump requests (e.g. "Answer via /grill-me ->" from Tab 02)
+  useEffect(() => {
+    if (!subViewRequest || subViewRequest.nonce === lastSubViewNonceRef.current) return;
+    lastSubViewNonceRef.current = subViewRequest.nonce;
+    setSubView(subViewRequest.view);
+  }, [subViewRequest]);
+
+  // Reconcile local Grill-Me/optimized state immediately when a rollback wipes them
+  const handleRollbackReconciled = useCallback(
+    (targetVersion: number) => {
+      const targetSnap = (session.versions ?? []).find((v) => v.version === targetVersion);
+      const targetHasGrill = Boolean(
+        targetSnap?.claims.some(
+          (c) => c.status === "confirmed" && c.provenance === "human" && /^Grill-Me\b/i.test(c.title)
+        )
+      );
+      if (!targetHasGrill) {
+        setGrillAnswers({});
+        setLastSyncedGrillSig("");
+      }
+      setOptimizedState(null);
+      setShowOptimizedOutput(false);
+      onRollback(targetVersion);
+    },
+    [session.versions, onRollback]
+  );
 
   // Sync studio state when user switches saved brief sessions
   useEffect(() => {
@@ -1404,39 +1437,66 @@ export function PromptPackTab({
       </div>
 
       {/* 2. Sub-View Tabs */}
-      <div
-        role="tablist"
-        aria-label="Prompt Lab Views"
-        className="flex flex-nowrap overflow-x-auto border-b border-[var(--line)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {subTabs.map((st) => {
-          const active = subView === st.id;
-          return (
-            <button
-              key={st.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setSubView(st.id)}
-              className={`-mb-[1px] inline-flex shrink-0 cursor-pointer items-center gap-1 border-b-2 px-2.5 py-2 font-mono text-[9.5px] uppercase tracking-[0.03em] whitespace-nowrap transition-colors sm:gap-1.5 sm:px-3 sm:text-[10px] ${
-                active
-                  ? "border-[var(--acc)] bg-[var(--paper)] font-semibold text-[var(--ink)]"
-                  : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"
-              }`}
-            >
-              <span className="sm:hidden">{st.shortLabel}</span>
-              <span className="hidden sm:inline">{st.label}</span>
-              {st.badge && (
-                <span className="num border border-[var(--line)] bg-[var(--bg)] px-1 py-0.5 text-[8.5px] text-[var(--ink)]">
-                  {st.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className="relative">
+        <div
+          role="tablist"
+          aria-label="Prompt Lab Views"
+          className="flex flex-nowrap overflow-x-auto border-b border-[var(--line)] pr-6 sm:pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {subTabs.map((st, idx) => {
+            const active = subView === st.id;
+            return (
+              <button
+                key={st.id}
+                id={`qb-subtab-${st.id}`}
+                type="button"
+                role="tab"
+                tabIndex={active ? 0 : -1}
+                aria-selected={active}
+                aria-controls={`qb-subpanel-${st.id}`}
+                onClick={() => setSubView(st.id)}
+                onKeyDown={(e) => {
+                  let nextIdx: number | null = null;
+                  if (e.key === "ArrowRight") nextIdx = (idx + 1) % subTabs.length;
+                  else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + subTabs.length) % subTabs.length;
+                  else if (e.key === "Home") nextIdx = 0;
+                  else if (e.key === "End") nextIdx = subTabs.length - 1;
+                  if (nextIdx !== null) {
+                    e.preventDefault();
+                    const nextTab = subTabs[nextIdx]!;
+                    setSubView(nextTab.id);
+                    document.getElementById(`qb-subtab-${nextTab.id}`)?.focus();
+                  }
+                }}
+                className={`-mb-[1px] inline-flex shrink-0 cursor-pointer items-center gap-1 border-b-2 px-2.5 py-2 font-mono text-[9.5px] uppercase tracking-[0.03em] whitespace-nowrap transition-colors sm:gap-1.5 sm:px-3 sm:text-[10px] ${
+                  active
+                    ? "border-[var(--acc)] bg-[var(--paper)] font-semibold text-[var(--ink)]"
+                    : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"
+                }`}
+              >
+                <span className="sm:hidden">{st.shortLabel}</span>
+                <span className="hidden sm:inline">{st.label}</span>
+                {st.badge && (
+                  <span className="num border border-[var(--line)] bg-[var(--bg)] px-1 py-0.5 text-[8.5px] text-[var(--ink)]">
+                    {st.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[var(--bg)] to-transparent sm:hidden"
+        />
       </div>
 
       {/* 3. Active Sub-View */}
+      <div
+        id={`qb-subpanel-${subView}`}
+        role="tabpanel"
+        aria-labelledby={`qb-subtab-${subView}`}
+      >
       {subView === "grill" && (
         <PromptGrillWizard
           questions={grillQuestions}
@@ -1446,6 +1506,8 @@ export function PromptPackTab({
           onChangeCustomGoal={(goal) => {
             setGrillGoalOverride(goal);
             setGrillCustomQuestions(undefined);
+            setGrillAnswers({});
+            setLastSyncedGrillSig("");
           }}
           onSelectAnswer={handleSelectGrillAnswer}
           onResetAnswers={() => {
@@ -1493,6 +1555,8 @@ export function PromptPackTab({
             variables={compiled.variables}
             bindings={variableBindings}
             unresolvedVariables={compiled.unresolvedVariables}
+            liveScore={displayedQuality.totalScore}
+            liveGrade={displayedQuality.grade}
             onChangeBinding={(k, v) =>
               setVariableBindings((prev) => ({ ...prev, [k]: v }))
             }
@@ -1526,7 +1590,7 @@ export function PromptPackTab({
         <PromptHistoryHealth
           versions={versions}
           healthRows={healthRows}
-          onRollback={onRollback}
+          onRollback={handleRollbackReconciled}
         />
       )}
 
@@ -1572,6 +1636,14 @@ export function PromptPackTab({
                       Eval {displayedEval.passedCount}/{displayedEval.totalCount} · RT{" "}
                       {displayedRedTeam.passedCount}/{displayedRedTeam.totalCount}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setSubView("history")}
+                      className="cursor-pointer border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 font-mono text-[8.5px] uppercase text-[var(--ink-2)] transition-colors hover:border-[var(--acc)] hover:text-[var(--acc)]"
+                      title="Open Server 7-Tier Cooldown Ledger & Version History"
+                    >
+                      [ 7-TIER LEDGER ]
+                    </button>
                   </div>
                   <div className="num mt-0.5 font-mono text-[9.5px] text-[var(--ink-2)]">
                     {displayedQuality.lineCount}L · ~{displayedQuality.estimatedTokens} tok · budget
@@ -1717,7 +1789,10 @@ export function PromptPackTab({
 
             {displayedQuality.warnings.length > 0 && (
               <div className="mt-2.5 space-y-1 border-t border-[var(--line)] pt-2">
-                {displayedQuality.warnings.map((w, i) => {
+                {(showAllStudioWarnings
+                  ? displayedQuality.warnings
+                  : displayedQuality.warnings.slice(0, 2)
+                ).map((w, i) => {
                   const isVarWarn = /\{\{VARIABLE\}\}|TARGET_AUDIENCE/i.test(w);
                   const isOptWarn = /Optimize Local|retraction/i.test(w);
                   const isContractWarn = /Expected Results/i.test(w);
@@ -1755,6 +1830,17 @@ export function PromptPackTab({
                     </button>
                   );
                 })}
+                {displayedQuality.warnings.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllStudioWarnings((v) => !v)}
+                    className="cursor-pointer font-mono text-[9px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-2)] hover:text-[var(--acc)]"
+                  >
+                    {showAllStudioWarnings
+                      ? "Hide extra warnings ↑"
+                      : `+${displayedQuality.warnings.length - 2} more warning${displayedQuality.warnings.length - 2 > 1 ? "s" : ""} — show all ↓`}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1980,6 +2066,7 @@ export function PromptPackTab({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

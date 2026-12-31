@@ -100,22 +100,41 @@ export function buildNaiveVsQuiraBriefComparison(
       (c): c is Extract<BriefSession["claims"][number], { status: "confirmed" }> =>
         c.dim === dim && c.status === "confirmed"
     );
+    const hasHumanConfirmedOverride = Boolean(
+      (confirmedClaim && confirmedClaim.provenance === "human") ||
+        (field && field.editedByUser && gate?.status === "PASS")
+    );
 
-    // 1. Conflict takes top priority
+    // 1. Conflict takes top priority (avoid duplicating identical Timeline conflict text on secondary dims)
     if (openConflict) {
-      inventedAssumptionsCount++;
+      const isPrimaryConflictDim = openConflict.linkedDimensions[0] === dim;
+      if (isPrimaryConflictDim) {
+        inventedAssumptionsCount++;
+        return {
+          dim,
+          label,
+          genericAiInvented: `Silently picks “${openConflict.quoteA.quote}” and ignores “${openConflict.quoteB.quote}”`,
+          quiraAction: `Blocked (−15 pts): quotes [${openConflict.quoteA.start}:${openConflict.quoteA.end}] vs [${openConflict.quoteB.start}:${openConflict.quoteB.end}]`,
+          quiraStatus: "conflict_blocked",
+          riskSaved: "Prevents broken launch date promise & scope dispute",
+        };
+      }
+      // Secondary linked dimension: show concise cross-dimension dependency note (no duplicate quote dump)
       return {
         dim,
         label,
-        genericAiInvented: `Silently picks “${openConflict.quoteA.quote}” and ignores “${openConflict.quoteB.quote}”`,
-        quiraAction: `Blocked (−15 pts): quotes [${openConflict.quoteA.start}:${openConflict.quoteA.end}] vs [${openConflict.quoteB.start}:${openConflict.quoteB.end}]`,
+        genericAiInvented: `Assumes ${label.toLowerCase()} is unaffected by open ${DIMENSION_LABELS[openConflict.linkedDimensions[0]!].toLowerCase()} conflict`,
+        quiraAction: `Held pending ${DIMENSION_LABELS[openConflict.linkedDimensions[0]!]} conflict resolution`,
         quiraStatus: "conflict_blocked",
-        riskSaved: "Prevents broken launch date promise & scope dispute",
+        riskSaved: `Prevents ${label.toLowerCase()} commitments against a disputed schedule`,
       };
     }
 
-    // 2. Unclear / Vague Spec
-    if (gate?.status === "BLOCKED_VAGUE" || unclearClaim) {
+    // 2. Unclear / Vague Spec (skip if user explicitly resolved/confirmed this dimension cleanly)
+    if (
+      gate?.status === "BLOCKED_VAGUE" ||
+      (unclearClaim && !hasHumanConfirmedOverride && gate?.status !== "PASS")
+    ) {
       inventedAssumptionsCount++;
       const termNote = unclearClaim
         ? `“${unclearClaim.evidence.quote}” [${unclearClaim.evidence.start}:${unclearClaim.evidence.end}]`

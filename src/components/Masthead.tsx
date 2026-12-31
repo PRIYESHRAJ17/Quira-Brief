@@ -151,7 +151,7 @@ export function Masthead({
 
         {/* Center: 5 Custom Quira Brief Shortcuts */}
         <nav
-          className="hidden items-center gap-6 md:flex lg:gap-8"
+          className="hidden items-center gap-4 md:flex lg:gap-7"
           aria-label="Primary Shortcuts"
         >
           {NAV_SHORTCUTS.map((item) => {
@@ -184,7 +184,7 @@ export function Masthead({
             <button
               type="button"
               onClick={onPrivacyWipe}
-              className="btn--ghost hidden xl:inline-flex"
+              className="btn--ghost hidden lg:inline-flex"
               title="Erase all local IndexedDB data and cache"
             >
               [ WIPE ]
@@ -195,9 +195,16 @@ export function Masthead({
             <button
               type="button"
               onClick={view === "workbench" ? onOpenCompiler : onGoWorkbench}
-              className="nav-cta inline-flex items-center gap-1.5 font-sans text-[13px] font-semibold text-[var(--acc)] transition-colors hover:opacity-80 lg:text-[14px]"
+              className="nav-cta inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-sans text-[12.5px] font-semibold text-[var(--acc)] transition-colors hover:opacity-80 lg:text-[14px]"
             >
-              <span>{view === "workbench" ? "New brief" : "Open workbench"}</span>
+              {view === "workbench" ? (
+                <span>New brief</span>
+              ) : (
+                <>
+                  <span className="lg:hidden">Workbench</span>
+                  <span className="hidden lg:inline">Open workbench</span>
+                </>
+              )}
               <span className="arr" aria-hidden="true">→</span>
             </button>
           )}

@@ -100,7 +100,7 @@ export function QuestionsTab({
                 <button
                   type="button"
                   onClick={() => onToggleIncluded(q.id)}
-                  className="mt-0.5 cursor-pointer text-[var(--ink-2)] hover:text-[var(--ink)]"
+                  className="-ml-1.5 -mt-1.5 inline-flex min-h-[36px] min-w-[36px] shrink-0 cursor-pointer items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)]"
                   aria-pressed={q.included}
                   aria-label={`${q.included ? "Exclude" : "Include"} question ${idx + 1}`}
                 >
@@ -209,7 +209,7 @@ export function QuestionsTab({
                               onMarkAnswered(q.id, draft.trim());
                               setCustomReplies((prev) => ({ ...prev, [q.id]: "" }));
                             }}
-                            className="h-8 shrink-0 cursor-pointer bg-[var(--ink)] px-3 font-mono text-[9.5px] font-semibold uppercase text-[var(--paper)] hover:bg-[var(--acc)] disabled:opacity-40"
+                            className="min-h-[36px] shrink-0 cursor-pointer bg-[var(--ink)] px-3.5 font-mono text-[9.5px] font-semibold uppercase text-[var(--paper)] hover:bg-[var(--acc)] disabled:opacity-40"
                           >
                             Apply
                           </button>
