@@ -6,16 +6,16 @@ Built by **Team Knight Rebels** (*Priyesh Raj & Shyam Swaroop N · DSATM*) for *
 
 - **Live Demo:** [https://quira-brief.vercel.app](https://quira-brief.vercel.app)
 - **GitHub Repository:** [https://github.com/PRIYESHRAJ17/Quira-Brief](https://github.com/PRIYESHRAJ17/Quira-Brief)
-- **2-Min Walkthrough Video:** [Download Video (1-click · 7.4 MB)](https://raw.githubusercontent.com/PRIYESHRAJ17/Quira-Brief/main/demo/quira-brief-demo.mp4)
+- **2-Min Walkthrough Video:** [Download Video (1-click · 7.4 MB)](https://github.com/PRIYESHRAJ17/Quira-Brief/releases/download/v2.0-demo/quira-brief-demo.mp4)
 - **No login required** · **Local-first IndexedDB storage** · **Client-side PII Shield** · **Works offline via deterministic TS engine (`<15 ms`)**
 
 ---
 
 ## 2-Minute Product Walkthrough
 
-[![Quira Brief — 2-Minute Launch Video](demo/quira-brief-demo.jpg)](https://raw.githubusercontent.com/PRIYESHRAJ17/Quira-Brief/main/demo/quira-brief-demo.mp4)
+[![Quira Brief — 2-Minute Launch Video](https://github.com/PRIYESHRAJ17/Quira-Brief/releases/download/v2.0-demo/quira-brief-demo.jpg)](https://github.com/PRIYESHRAJ17/Quira-Brief/releases/download/v2.0-demo/quira-brief-demo.mp4)
 
-> **[⬇ Download 1080p Demo Video (1-click · `quira-brief-demo.mp4`, 7.4 MB)](https://raw.githubusercontent.com/PRIYESHRAJ17/Quira-Brief/main/demo/quira-brief-demo.mp4)** · Share copy: [`demo/share-copy.txt`](demo/share-copy.txt).
+> **[⬇ Download 1080p Demo Video (1-click · `quira-brief-demo.mp4`, 7.4 MB)](https://github.com/PRIYESHRAJ17/Quira-Brief/releases/download/v2.0-demo/quira-brief-demo.mp4)**
 
 ---
 
