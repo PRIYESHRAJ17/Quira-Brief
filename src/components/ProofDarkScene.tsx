@@ -249,7 +249,7 @@ export function ProofDarkScene() {
       });
 
       // Row 3: 34 deterministic check bars flip 30 to outline on scroll
-      const k3 = Math.round(30 * ease(prog(NODE_Y[2]!)));
+      const k3 = Math.round(30 * ease(prog(NODE_Y[2]!, 220)));
       HOUR_ORDER.forEach((barIdx, orderIdx) => {
         hourRefs.current[barIdx]?.classList.toggle("back", orderIdx < k3);
       });

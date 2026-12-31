@@ -81,7 +81,13 @@ export function QuestionsTab({
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
           <span>
-            Prioritised Client Questions ({session.questions.filter((q) => q.included && !q.answered).length} open)
+            {(() => {
+              const openCount = session.questions.filter((q) => q.included && !q.answered).length;
+              const excludedCount = session.questions.filter((q) => !q.included && !q.answered).length;
+              return excludedCount > 0
+                ? `Prioritised Client Questions (${openCount} open · ${excludedCount} excluded)`
+                : `Prioritised Client Questions (${openCount} open)`;
+            })()}
           </span>
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3 w-3 text-[var(--acc)]" />

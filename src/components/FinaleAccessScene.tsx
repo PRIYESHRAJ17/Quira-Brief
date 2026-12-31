@@ -41,6 +41,7 @@ export function FinaleAccessScene({
 
     const LEAD = 0.66;
     let wasOn = false;
+    let prevScrollY = window.scrollY;
     let rafId = 0;
 
     const computeScale = () => {
@@ -56,6 +57,9 @@ export function FinaleAccessScene({
       const r = section.getBoundingClientRect();
       const vw = window.innerWidth || 1440;
       const vh = window.innerHeight || 900;
+      const curY = window.scrollY;
+      const jumpedFast = Math.abs(curY - prevScrollY) > vh * 0.85 || r.top <= 40;
+      prevScrollY = curY;
 
       // Exact SumsLab hysteresis: enter at 0.66 * vh, exit at 0.81 * vh
       const on = r.top <= vh * (wasOn ? LEAD + 0.15 : LEAD);
@@ -64,8 +68,11 @@ export function FinaleAccessScene({
         setIsActive(on);
         section.classList.toggle("on", on);
         section.classList.toggle("lead-in", on);
+        section.classList.toggle("fin-instant", on && jumpedFast);
         section.dataset.accActive = on ? "true" : "false";
         window.dispatchEvent(new CustomEvent("qb-acc-active", { detail: on }));
+      } else if (!on && section.classList.contains("fin-instant")) {
+        section.classList.remove("fin-instant");
       }
 
       const hold = on && r.bottom >= vh;

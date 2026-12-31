@@ -38,7 +38,7 @@ export function getIsoDateUtc(now: Date = new Date()): string {
 export function isCodingDomain(domain: string, contextText = ""): boolean {
   const domLower = domain.toLowerCase();
   if (
-    /\b(brand\s*&\s*creative|events\s*&\s*operations|copywriting|brand identity|logo design|graphic design|video editing|photography|event planning|offsite|retreat|social media campaign|content strategy|legal contract|hr policy|sales deck|pitch deck|marketing campaign|newsletter|pr strategy)\b/i.test(
+    /\b(brand\s*&\s*creative|events\s*&\s*operations|media\s*&\s*content|podcast|audio\s+editing|copywriting|brand identity|logo design|graphic design|video editing|photography|event planning|offsite|retreat|social media campaign|content strategy|legal contract|hr policy|sales deck|pitch deck|marketing campaign|newsletter|pr strategy)\b/i.test(
       domLower
     )
   ) {

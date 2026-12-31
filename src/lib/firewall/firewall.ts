@@ -92,9 +92,27 @@ export function detectProjectDomain(rawSource: string): DomainBlueprint {
     let hits = 0;
     for (const kw of bp.keywords) {
       const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (new RegExp(`(?<![a-zA-Z0-9])${escaped}(?![a-zA-Z0-9])`, "i").test(lower)) {
-        // Multi-word domain phrases carry stronger signal than generic single words like "site"
-        hits += kw.includes(" ") ? 2 : 1;
+      const rx = new RegExp(`(?<![a-zA-Z0-9])${escaped}(?![a-zA-Z0-9])`, "gi");
+      let m: RegExpExecArray | null;
+      let countedForKw = false;
+      while ((m = rx.exec(lower)) !== null) {
+        const before = lower.slice(Math.max(0, m.index - 34), m.index);
+        const after = lower.slice(
+          m.index + m[0].length,
+          Math.min(lower.length, m.index + m[0].length + 28)
+        );
+        const negatedBefore =
+          /\b(?:no|not|without|exclude|excluding|skip|never|don'?t\s+(?:need|want))\b[^.!?;]{0,20}$/i.test(
+            before
+          );
+        const negatedAfter =
+          /^[^.\n,;]{0,18}\b(?:not\s+needed|not\s+required|later|phase\s*2)\b/i.test(after);
+        if (negatedBefore || negatedAfter) continue;
+        if (!countedForKw) {
+          // Multi-word domain phrases carry stronger signal than generic single words like "site"
+          hits += kw.includes(" ") ? 2 : 1;
+          countedForKw = true;
+        }
       }
     }
     if (hits > bestHits) {
@@ -105,7 +123,7 @@ export function detectProjectDomain(rawSource: string): DomainBlueprint {
   return best;
 }
 
-const NON_SOFTWARE_DOMAIN_IDS = new Set(["brand_creative", "events_ops"]);
+const NON_SOFTWARE_DOMAIN_IDS = new Set(["brand_creative", "events_ops", "media_content"]);
 const SOFTWARE_ONLY_TRAP_IDS = new Set([
   "payments",
   "auth",
@@ -693,7 +711,7 @@ function compilePrioritisedQuestions(
 ): ClientQuestion[] {
   const out: ClientQuestion[] = [];
   const seenKeys = new Set<string>();
-  const isNonSoftware = /brand\s*&\s*creative|events\s*&\s*operations/i.test(domainLabel);
+  const isNonSoftware = /brand\s*&\s*creative|events\s*&\s*operations|media\s*&\s*content/i.test(domainLabel);
 
   const pushUnique = (q: ClientQuestion) => {
     const key = q.question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 48);

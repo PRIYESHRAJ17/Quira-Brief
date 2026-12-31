@@ -198,7 +198,8 @@ export async function POST(request: Request): Promise<Response> {
 
         const readiness = computeReadiness(
           provisionalFirewall.claims,
-          provisionalFirewall.conflicts
+          provisionalFirewall.conflicts,
+          { dependencyTraps: provisionalFirewall.dependencyTraps }
         );
         const stage3Ms = Math.max(1, Math.round(performance.now() - tS30));
         const totalMs = Math.max(1, Math.round(performance.now() - tTotal0));

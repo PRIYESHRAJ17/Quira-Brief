@@ -26,6 +26,7 @@ import {
   type BriefDimension,
   type BriefSession,
   type BriefVersionSnapshot,
+  type DependencyTrap,
   type PromptStudioState,
   type VerifiedClaim,
 } from "@/lib/firewall";
@@ -647,13 +648,32 @@ export function useBriefWorkbench() {
       const note = resolutionNote.trim();
       if (!note) return;
       mutateActiveSession((s) => {
+        const trapObj = s.dependencyTraps.find((t) => t.id === trapId);
         const dependencyTraps = s.dependencyTraps.map((t) =>
           t.id === trapId ? { ...t, resolved: true, resolutionNote: note } : t
         );
         const questions = s.questions.map((q) =>
           q.linkedTrapId === trapId ? { ...q, answered: true } : q
         );
-        return { ...s, dependencyTraps, questions };
+        let claims = s.claims;
+        if (trapObj && !claims.some((c) => c.dim === trapObj.dim && c.status === "confirmed" && !c.partial)) {
+          claims = [
+            ...claims,
+            {
+              id: `claim-trap-${trapObj.id}`,
+              status: "confirmed" as const,
+              dim: trapObj.dim,
+              title: `${trapObj.label} confirmed`,
+              statement: note,
+              partial: false as const,
+              evidence: trapObj.evidence,
+              provenance: "human" as const,
+              humanNote: note,
+              resolvedAt: new Date().toISOString(),
+            },
+          ];
+        }
+        return { ...s, dependencyTraps, questions, claims };
       }, { reason: "resolve_trap", label: "Resolved hidden dependency trap" });
       showToast("Hidden dependency resolved");
     },
@@ -832,8 +852,10 @@ export function useBriefWorkbench() {
           );
         }
 
+        let resolvedTrapObj: DependencyTrap | undefined;
         let dependencyTraps = s.dependencyTraps;
         if (target.linkedTrapId) {
+          resolvedTrapObj = s.dependencyTraps.find((t) => t.id === target.linkedTrapId);
           dependencyTraps = s.dependencyTraps.map((t) =>
             t.id === target.linkedTrapId
               ? { ...t, resolved: true, resolutionNote: `Client replied: ${answerText}` }
@@ -858,6 +880,43 @@ export function useBriefWorkbench() {
               resolvedAt: new Date().toISOString(),
             };
           });
+        } else if (resolvedTrapObj) {
+          const targetDim = resolvedTrapObj.dim;
+          const existingClaim = claims.find((c) => c.dim === targetDim && c.status !== "confirmed");
+          if (existingClaim) {
+            claims = claims.map((c) =>
+              c.id === existingClaim.id
+                ? {
+                    id: c.id,
+                    status: "confirmed" as const,
+                    dim: c.dim,
+                    title: `${resolvedTrapObj!.label} confirmed`,
+                    statement: `Client confirmed: ${answerText}`,
+                    partial: false as const,
+                    evidence: c.status === "missing" ? null : c.evidence,
+                    provenance: "human" as const,
+                    humanNote: answerText,
+                    resolvedAt: new Date().toISOString(),
+                  }
+                : c
+            );
+          } else if (!claims.some((c) => c.dim === targetDim && c.status === "confirmed" && !c.partial)) {
+            claims = [
+              ...claims,
+              {
+                id: `claim-trap-${resolvedTrapObj.id}`,
+                status: "confirmed" as const,
+                dim: targetDim,
+                title: `${resolvedTrapObj.label} confirmed`,
+                statement: `Client confirmed: ${answerText}`,
+                partial: false as const,
+                evidence: resolvedTrapObj.evidence,
+                provenance: "human" as const,
+                humanNote: answerText,
+                resolvedAt: new Date().toISOString(),
+              },
+            ];
+          }
         }
 
         return { ...s, questions, conflicts, dependencyTraps, claims };

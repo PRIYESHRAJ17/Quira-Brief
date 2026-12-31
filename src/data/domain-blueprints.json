@@ -15,7 +15,7 @@
   {
     "id": "saas_webapp",
     "label": "SaaS / Web Application",
-    "keywords": ["saas", "web app", "portal", "platform", "dashboard", "crud", "tool", "system"],
+    "keywords": ["saas", "web app", "mobile web", "marketplace", "booking", "mvp", "portal", "platform", "dashboard", "crud", "tool", "system"],
     "requiredChecks": {
       "deliverables": ["Core screens & states (empty/error/loading)", "User roles list"],
       "features": ["Auth method & data model", "Key workflows & exports"],
@@ -114,6 +114,19 @@
       "ownership": ["Company sign-off lead & attendee list", "Vendor/invoice contact"],
       "constraints": ["Total budget cap & city/venue class", "Cancellation & insurance terms"],
       "definition_of_done": ["Vendor bookings confirmed in writing", "Post-event reconciliation report"]
+    }
+  },
+  {
+    "id": "media_content",
+    "label": "Media & Content Production",
+    "keywords": ["podcast", "podcasts", "episodes", "audio editing", "jingle", "spotify", "apple podcasts", "youtube shorts", "show notes", "lufs", "loudness", "wav", "voiceover", "narration", "video editing", "thumbnail", "reels"],
+    "requiredChecks": {
+      "deliverables": ["Episode/clip count, length & format specs", "Distribution channels & artwork/notes"],
+      "features": ["Intro/outro branding, mixing & mastering", "Shorts/social cutdowns & captions"],
+      "timeline": ["Raw recording handover cadence", "Launch & publishing schedule"],
+      "ownership": ["Host/talent recording owner & RSS access", "Final editorial approver"],
+      "constraints": ["Fixed budget cap & audio/video spec (LUFS)", "Music/stock licensing limits"],
+      "definition_of_done": ["Loudness/quality target (-16 LUFS) met", "All episodes live + revision rounds capped"]
     }
   }
 ]

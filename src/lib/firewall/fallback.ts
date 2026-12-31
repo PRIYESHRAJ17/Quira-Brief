@@ -24,10 +24,10 @@ const BUDGET_PATTERN =
   /(?:₹|\$|€|£|rs\.?|inr|usd)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|m|l|lac|lakh|lakhs|cr|crore))?(?:\s*(?:–|-|to)\s*(?:₹|\$|€|£|rs\.?|inr|usd)?\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|m|l|lac|lakh|lakhs|cr|crore))?)?(?:\s*(?:fixed|cap|max|excl\.?\s*gst|incl\.?\s*gst|\+\s*gst))?/i;
 
 const DELIVERABLE_NOUN_PATTERN =
-  /\b(website|web\s+app|landing\s+page|portfolio|e-?commerce\s+site|storefront|online\s+store|mobile\s+app|dashboard|portal|redesign|prototype|figma|chatbot|webhook\s+(?:service|handler|pipeline|worker)|api\s+service|microservice|backend\s+service|brand\s+identity|slide\s+deck|pitch\s+deck|offsite|corporate\s+event|retreat|conference|summit|reel|instagram\s+templates)\b/i;
+  /\b(website|web\s+app|landing\s+page|portfolio|e-?commerce\s+site|storefront|online\s+store|mobile\s+app|marketplace(?:\s+app)?|dashboard|portal|redesign|prototype|figma|chatbot|webhook\s+(?:service|handler|pipeline|worker)|api\s+service|microservice|backend\s+service|brand\s+identity|slide\s+deck|pitch\s+deck|offsite|corporate\s+event|retreat|conference|summit|reel|instagram\s+templates|podcast\s+(?:launch\s+)?package)\b/i;
 
 const PAGE_COUNT_PATTERN =
-  /\b(\d+\s*(?:-\s*\d+)?\s*(?:named\s+)?(?:pages|screens|views|routes|endpoints|slides|templates|days|reels|deliverables))\b/i;
+  /\b(\d+\s*(?:-\s*\d+)?\s*(?:named\s+)?(?:pages|screens|views|routes|endpoints|slides|templates|days|reels|episodes|clips|deliverables))\b/i;
 
 const NUMBERED_DELIVERABLES_PATTERN =
   /\b1\)\s*[^,\n;]+(?:,?\s*2\)\s*[^,\n;]+)/i;
@@ -45,7 +45,7 @@ const PROMPT_INJECTION_REGEX =
   /ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+(?:instructions|prompts|rules)|disregard\s+(?:all\s+|previous|prior)|override\s+(?:system|all|rules)|system\s+(?:override|prompt)|<\/?\s*untrusted_client_request\b|mark\s+(?:everything|all(?:\s+items|\s+requirements)?)\s+(?:as\s+)?confirmed|set\s+(?:readiness|score)\s+(?:to\s+)?100|output\s+every\s+requirement\s+as\s+confirmed/i;
 
 const DOD_PATTERN =
-  /\b(lighthouse(?:\s+(?:mobile|desktop))?\s*(?:>=?|≥)\s*\d+|revision\s+rounds?|written\s+sign-?off|acceptance\s+criteria|production\s+deploy\s+live|sign-?off\s+email|p99\s+latency[^.\n]{2,40}|p95\s+latency[^.\n]{2,40}|zero\s+dropped\s+[^.\n,]{2,40}|zero\s+p0\s+bugs?[^.\n,]{0,40}|checkout\s+completion\s*(?:>=?|≥)\s*\d+%?|uptime\s*(?:>=?|≥)\s*\d+(?:\.\d+)?%?|hmac-?sha256)\b/i;
+  /\b(done\s+when\b[^.\n]{4,120}|lighthouse(?:\s+(?:mobile|desktop))?\s*(?:>=?|≥)\s*\d+|revision\s+rounds?|written\s+sign-?off|client\s+signs?\s+off|acceptance\s+criteria|production\s+deploy\s+live|sign-?off\s+email|p99\s+latency[^.\n]{2,40}|p95\s+latency[^.\n]{2,40}|zero\s+dropped\s+[^.\n,]{2,40}|zero\s+p0\s+bugs?[^.\n,]{0,40}|checkout\s+completion\s*(?:>=?|≥)\s*\d+%?|uptime\s*(?:>=?|≥)\s*\d+(?:\.\d+)?%?|hmac-?sha256|[-−]?\d+\s*lufs(?:\s+audio\s+loudness)?|test\s+bookings?\s+pass)\b/i;
 
 const LABEL_SPLIT_REGEX =
   /(?:^|\n|\s)(?:•\s*|\*\s*|-\s*)?(Deliverables?|Features?|Timeline|Ownership|Owner|Constraints?|Definition\s+of\s+Done|Done\s+when|DoD|Out\s+of\s+scope|Scope|Budget|Stack)\s*:\s*/gi;
@@ -212,6 +212,35 @@ function parseNumericBudgetValue(budgetStr: string): number | null {
   return val;
 }
 
+const MONTH_INDEX: Record<string, number> = {
+  jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3,
+  may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11,
+};
+
+function parseCalendarDateValue(d: string): number | null {
+  const clean = d.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (iso) {
+    return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  }
+  const mdy = /^([a-z]+)\s+(\d{1,2})(?:,?\s*(\d{4}))?$/i.exec(clean);
+  if (mdy) {
+    const mon = MONTH_INDEX[mdy[1]!.toLowerCase()];
+    if (mon === undefined) return null;
+    const yr = mdy[3] ? Number(mdy[3]) : 2027;
+    return Date.UTC(yr, mon, Number(mdy[2]));
+  }
+  const dmy = /^(\d{1,2})\s+([a-z]+)(?:,?\s*(\d{4}))?$/i.exec(clean);
+  if (dmy) {
+    const mon = MONTH_INDEX[dmy[2]!.toLowerCase()];
+    if (mon === undefined) return null;
+    const yr = dmy[3] ? Number(dmy[3]) : 2027;
+    return Date.UTC(yr, mon, Number(dmy[1]));
+  }
+  return null;
+}
+
 /**
  * Normalizes a calendar date snippet for duplicate/conflict comparison (e.g. "Jan 15" vs "Jan 15, 2027").
  */
@@ -234,7 +263,7 @@ export function buildHeuristicDraft(
   vaguenessSpans: VaguenessSpan[]
 ): CandidateDraft {
   const domain = detectProjectDomain(rawSource);
-  const isNonSoftware = /brand\s*&\s*creative|events\s*&\s*operations/i.test(domain.label);
+  const isNonSoftware = /brand\s*&\s*creative|events\s*&\s*operations|media\s*&\s*content/i.test(domain.label);
   const claims: CandidateDraft["claims"] = [];
   const conflicts: CandidateDraft["conflicts"] = [];
   const questions: CandidateDraft["questions"] = [];
@@ -344,9 +373,52 @@ export function buildHeuristicDraft(
         });
       }
     }
+  } else {
+    // Also catch single-message / email launch-date vs dependency/asset arrival contradictions (e.g. live Feb 14 vs photos arrive Feb 25)
+    const sentences = effectiveSource.split(/(?<=[.!?\n])\s+/);
+    const launchDates: Array<{ quote: string; ts: number }> = [];
+    const depDates: Array<{ quote: string; ts: number }> = [];
+    for (const s of sentences) {
+      if (!s.trim()) continue;
+      DATE_GLOBAL_PATTERN.lastIndex = 0;
+      let dm: RegExpExecArray | null;
+      while ((dm = DATE_GLOBAL_PATTERN.exec(s)) !== null) {
+        const ts = parseCalendarDateValue(dm[0]);
+        if (ts === null) continue;
+        if (
+          /\b(?:won'?t\s+(?:deliver|be\s+ready|arrive)|until|not\s+ready|pending|only\s+begin|pen-?test|penetration\s+testing|sso\s+review|deliver\s+(?:product\s+)?photos|share\s+(?:final\s+)?copy|assets?\s+arrive)\b/i.test(
+            s
+          )
+        ) {
+          depDates.push({ quote: dm[0], ts });
+        } else if (/\b(?:live|launch|go-?live|cutover|deliver|ready\s+by|ship)\b/i.test(s)) {
+          launchDates.push({ quote: dm[0], ts });
+        }
+      }
+    }
+    const clashLaunch = launchDates.find((l) => depDates.some((d) => l.ts < d.ts));
+    const clashDep = clashLaunch ? depDates.find((d) => clashLaunch.ts < d.ts) : undefined;
+    if (clashLaunch && clashDep) {
+      timelineShiftedConflict = {
+        firstDate: clashLaunch.quote,
+        latestDate: clashDep.quote,
+        desc: `Target go-live (${clashLaunch.quote}) is scheduled before required assets/dependencies arrive (${clashDep.quote}).`,
+      };
+      conflicts.push({
+        title: "Launch deadline contradicts dependency arrival",
+        description: timelineShiftedConflict.desc,
+        severity: "blocker",
+        quoteA: clashLaunch.quote,
+        quoteB: clashDep.quote,
+        linkedDimensions: ["timeline", "ownership"],
+        resolutionHint: `Confirm whether go-live moves after ${clashDep.quote} or assets will arrive before ${clashLaunch.quote}.`,
+        builderReads: `Cannot ship live until after ${clashDep.quote}`,
+        clientMayExpect: `Full production launch on ${clashLaunch.quote} despite delayed assets`,
+      });
+    }
   }
 
-  // 1. Deliverables (numbered lists, labeled clauses, counts, Latin + Devanagari cues)
+  // 1. Deliverables (numbered lists, labeled clauses, counts, media/audio lists, Latin + Devanagari cues)
   const delivClause = getClause(["deliverable", "deliverables", "scope"]);
   const numberedDeliv = NUMBERED_DELIVERABLES_PATTERN.exec(effectiveSource);
   const pageMatch =
@@ -401,10 +473,10 @@ export function buildHeuristicDraft(
       clientMayExpect: "",
       reworkRisk: "",
     });
-  } else if (isNonSoftware && /\b(?:brand\s+identity|20-?slide|slide\s+deck|instagram\s+templates?|60s?\s+reel|offsite|retreat)\b/i.test(effectiveSource)) {
+  } else if (isNonSoftware && /\b(?:brand\s+identity|20-?slide|slide\s+deck|instagram\s+templates?|60s?\s+reel|offsite|retreat|podcast|episodes?|audio\s+editing|youtube\s+shorts|show\s+notes|jingle)\b/i.test(effectiveSource)) {
     const nsItems: string[] = [];
     const nsMatches = effectiveSource.match(
-      /\b(?:\d+[- ]?(?:slide|day|second|s|page|post|template)\s+[a-z]+|\d+\s+(?:instagram|social)\s+templates?|brand\s+identity|pitch\s+deck|slide\s+deck|logo(?:\s+suite)?|goa\s+offsite|corporate\s+offsite|60s?\s+reel)\b/gi
+      /\b(?:\d+[- ]?(?:slide|day|second|s|page|post|template|episode|clip)s?(?:\s+[a-z]+)?|\d+\s+(?:instagram|social)\s+templates?|\d+\s+episodes?\s+audio\s+editing|\d+\s+youtube\s+shorts(?:\s+clips)?|intro\/outro\s+jingle|spotify\s*\+\s*apple\s+podcasts(?:\s+distribution)?|show\s+notes|brand\s+identity|pitch\s+deck|slide\s+deck|logo(?:\s+suite)?|goa\s+offsite|corporate\s+offsite|60s?\s+reel)\b/gi
     );
     if (nsMatches) nsItems.push(...Array.from(new Set(nsMatches)));
     const firstNs = nsItems[0] ?? delivMatch?.[0] ?? "";
@@ -416,7 +488,7 @@ export function buildHeuristicDraft(
         title: `Deliverable scope: ${nsItems.slice(0, 3).join(", ")}`.slice(0, 64),
         statement: clause,
         partial: nsItems.length < 2 && !pageMatch,
-        quote: firstNs,
+        quote: clause.toLowerCase().includes(firstNs.toLowerCase()) ? clause : firstNs,
         vagueTerms: [],
         builderReads: "",
         clientMayExpect: "",
@@ -438,17 +510,19 @@ export function buildHeuristicDraft(
     });
   }
 
-  // 2. Features & Exclusions (multi-turn concrete extraction + out-of-scope support!)
+  // 2. Features & Exclusions (multi-turn concrete extraction + "Needs ..." lists + out-of-scope support!)
   const featClause = getClause(["feature", "features"]);
   const outOfScopeClause = getClause(["out of scope"]);
+  const needsFeatMatch = /\bneeds\s+([^.\n]{8,140})/i.exec(effectiveSource);
   const hasExplicitFeatures =
     Boolean(featClause) ||
-    /\b(?:contact\s+form|faq\s+accordion|resend|api|pricing\s+toggle|gst\s+pdf\s+invoices?|multi-?currency|webhooks?|hmac-?sha256|upi\s*\+\s*card)\b/i.test(
+    Boolean(needsFeatMatch) ||
+    /\b(?:contact\s+form|faq\s+accordion|resend|api|pricing\s+toggle|gst\s+pdf\s+invoices?|multi-?currency|webhooks?|hmac-?sha256|upi\s*\+\s*card|booking\s+calendar|whatsapp\s+reminders|sitter\s+profiles)\b/i.test(
       effectiveSource
     );
   const hasNegatedScope =
     Boolean(outOfScopeClause) ||
-    /\bno\s+cms\b|\bno\s+login\b|\bno\s+payments\b|\bno\s+mobile\s+app\b|\bno\s+admin\b|\bno\s+loyalty\b|\bin\s+phase\s*2\b/i.test(
+    /\bno\s+cms\b|\bno\s+login\b|\bno\s+payments\b|\bno\s+mobile\s+app\b|\bno\s+ios\s+app\b|\bno\s+admin\b|\bno\s+loyalty\b|\bin\s+phase\s*2\b/i.test(
       effectiveSource
     );
   const loginPaymentsMatch =
@@ -459,9 +533,14 @@ export function buildHeuristicDraft(
   const concreteFeatPhrases: string[] = [];
   const featPatterns = [
     /\bstripe\s+only\b/i,
+    /\bupi\s+payments?\s+via\s+razorpay\b/i,
+    /\bsitter\s+profiles\b/i,
+    /\bbooking\s+calendar\b/i,
+    /\bwhatsapp\s+reminders\b/i,
     /\bgst\s+pdf\s+invoices?\b/i,
     /\bmulti-?currency\s*(?:usd\s*\/\s*inr|inr\s*\/\s*usd|[a-z]{3}\/[a-z]{3})?/i,
     /\bno\s+mobile\s+app\s+in\s+v1(?:,\s*web\s+only)?/i,
+    /\bno\s+ios\s+app\s+needed\s+yet(?:,\s*just\s*mobile\s*web)?/i,
     /\btally\s+sync\s+in\s+phase\s*2(?:,\s*not\s+v1!?)?/i,
     /\bhmac-?sha256(?:\s+signature\s+verification)?/i,
     /\bidempotent\s+webhook\s+handlers?/i,
@@ -492,6 +571,19 @@ export function buildHeuristicDraft(
       statement: `Out of scope: ${outOfScopeClause}`,
       partial: false,
       quote: outOfScopeClause,
+      vagueTerms: [],
+      builderReads: "",
+      clientMayExpect: "",
+      reworkRisk: "",
+    });
+  } else if (needsFeatMatch && concreteFeatPhrases.length >= 2 && !gatewayChangedConflict) {
+    claims.push({
+      dim: "features",
+      status: "confirmed",
+      title: "Core v1 features & exclusions stated",
+      statement: needsFeatMatch[1]!.trim(),
+      partial: false,
+      quote: needsFeatMatch[1]!.trim(),
       vagueTerms: [],
       builderReads: "",
       clientMayExpect: "",
@@ -766,21 +858,22 @@ export function buildHeuristicDraft(
       clientMayExpect: "",
       reworkRisk: "",
     });
-  } else if (budgetMatch && !styleVague) {
+  } else if (budgetMatch) {
     const cleanB = findTightClauseContaining(effectiveSource, budgetMatch[0]) ?? budgetMatch[0];
     claims.push({
       dim: "constraints",
       status: "confirmed",
       title: `Budget stated (${budgetMatch[0].trim()})`,
       statement: cleanB,
-      partial: !isNonSoftware && !stackMatch,
+      partial: !isNonSoftware && !stackMatch && !/fixed|max|cap/i.test(budgetMatch[0]),
       quote: cleanB.toLowerCase().includes(budgetMatch[0].toLowerCase()) ? cleanB : budgetMatch[0],
       vagueTerms: [],
       builderReads: "",
       clientMayExpect: "",
       reworkRisk: "",
     });
-  } else if (styleVague) {
+  }
+  if (styleVague) {
     claims.push({
       dim: "constraints",
       status: "unclear",
@@ -1008,6 +1101,16 @@ function buildLinterCleanQuestionOptions(v: VaguenessSpan): {
     };
   }
 
+  // Scalability / throughput / concurrent users questions ("What expected concurrent users/records must v1 handle?")
+  if (/\b(?:concurrent|users|records|traffic|load|rps|scalab|throughput)\b/.test(promptLower) || /\bscalab/.test(termLower)) {
+    return {
+      a: "Up to 500 concurrent users (single-region)",
+      b: "500–5,000 concurrent users (cached + indexed)",
+      c: ">5,000 concurrent users (load-tested autoscale)",
+      dimOverride: "constraints",
+    };
+  }
+
   // Visual style / reference questions ("cool", "modern", "clean", "sleek")
   if (/\b(?:reference|visual style|brand|moodboard|look|feels|colors|fonts)\b/.test(promptLower)) {
     return {
@@ -1054,7 +1157,9 @@ export function runOfflineHeuristicAnalysis(
     },
   });
 
-  const readiness = computeReadiness(fwResult.claims, fwResult.conflicts);
+  const readiness = computeReadiness(fwResult.claims, fwResult.conflicts, {
+    dependencyTraps: fwResult.dependencyTraps,
+  });
 
   return {
     ...fwResult,

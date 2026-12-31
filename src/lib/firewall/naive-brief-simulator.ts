@@ -32,7 +32,7 @@ export interface NaiveVsQuiraBriefComparison {
 }
 
 function isNonCodingDomain(domain: string): boolean {
-  return /brand|copywriting|design|content|marketing strategy|event|pdf|video|legal|consulting|slides|presentation/i.test(
+  return /brand|copywriting|design|content|marketing strategy|event|media|podcast|audio|pdf|video|legal|consulting|slides|presentation/i.test(
     domain
   ) && !/website|web app|saas|software|mobile|app|api|portal|dashboard|e-?commerce/i.test(domain);
 }

@@ -40,8 +40,8 @@ export function CurtainPreloader() {
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex overflow-hidden ${
-        isOpening ? "pointer-events-none" : "pointer-events-auto"
+      className={`fixed inset-0 z-[100] flex w-screen overflow-hidden ${
+        isOpening ? "pointer-events-none" : "pointer-events-auto bg-[var(--acc)]"
       }`}
       aria-hidden="true"
     >

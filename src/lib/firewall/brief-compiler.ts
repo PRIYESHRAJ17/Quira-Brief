@@ -401,8 +401,16 @@ export function formatQuestionsForChannel(
       .filter((f) => !f.isLockedTbc && f.value.trim().length > 0)
       .map((f) => ({
         label: f.label,
-        value: humanizePiiTokens(f.value.replace(/\s+/g, " ").trim()),
+        value: humanizePiiTokens(
+          f.value
+            .replace(/\s*\(partial\s*[—–-]\s*details\s+TBC\)/gi, "")
+            .replace(/\s+/g, " ")
+            .trim()
+        ),
       }));
+    const openTbcLabels = (confirmedFields ?? [])
+      .filter((f) => f.isLockedTbc)
+      .map((f) => f.label);
 
     if (channel === "whatsapp") {
       const greet = safeName ? `Hey ${safeName}!` : "Hey!";
@@ -410,7 +418,11 @@ export function formatQuestionsForChannel(
         return `${greet} All key scope questions for ${projectTitle} are confirmed — ready to kick off!`;
       }
       const bullets = confirmedLines.map((l) => `✓ *${l.label}:* ${l.value}`).join("\n");
-      return `${greet} All key scope questions for ${projectTitle} are confirmed. Quick kickoff summary:\n\n${bullets}\n\nReply "Confirmed" to lock this and begin!`;
+      const tbcNote =
+        openTbcLabels.length > 0
+          ? `\n\n_Still pending details for: ${openTbcLabels.join(", ")}._`
+          : "";
+      return `${greet} All open questions for ${projectTitle} are answered. Quick kickoff summary:\n\n${bullets}${tbcNote}\n\nReply "Confirmed" to lock this and begin!`;
     }
 
     if (channel === "email") {
@@ -420,16 +432,24 @@ export function formatQuestionsForChannel(
         return `${subject}\n\n${salutation}\n\nAll key scope questions for ${projectTitle} are now confirmed and we're ready to kick off.\n\nBest regards,\nThe Delivery Team`;
       }
       const bullets = confirmedLines.map((l) => `- ${l.label}: ${l.value}`).join("\n");
-      return `${subject}\n\n${salutation}\n\nAll key scope questions for ${projectTitle} are now confirmed. Here is our finalized kickoff summary:\n\n${bullets}\n\nPlease reply if anything needs adjustment before we begin work.\n\nBest regards,\nThe Delivery Team`;
+      const tbcNote =
+        openTbcLabels.length > 0
+          ? `\n\nStill pending details for: ${openTbcLabels.join(", ")}.`
+          : "";
+      return `${subject}\n\n${salutation}\n\nAll open questions for ${projectTitle} are now answered. Here is our current kickoff summary:\n\n${bullets}${tbcNote}\n\nPlease reply if anything needs adjustment before we begin work.\n\nBest regards,\nThe Delivery Team`;
     }
 
     // Markdown kickoff summary
-    const mdHeader = `### Scope Confirmed — ${projectTitle}\n\nAll key scope questions are confirmed — ready to kick off!`;
+    const mdHeader = `### Scope Summary — ${projectTitle}\n\nAll open questions are answered:`;
     if (confirmedLines.length === 0) {
       return mdHeader;
     }
     const mdBullets = confirmedLines.map((l) => `- **${l.label}:** ${l.value}`).join("\n");
-    return `${mdHeader}\n\n${mdBullets}`;
+    const mdTbc =
+      openTbcLabels.length > 0
+        ? `\n\n> Pending confirmation for: ${openTbcLabels.join(", ")}.`
+        : "";
+    return `${mdHeader}\n\n${mdBullets}${mdTbc}`;
   }
 
   if (channel === "whatsapp") {

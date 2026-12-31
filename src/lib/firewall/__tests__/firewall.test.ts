@@ -304,10 +304,12 @@ describe("adversarial corpus regression suite (22 fixtures)", () => {
           );
         }
       }
-      // Sanity: readiness score matches recomputation
-      expect(computeReadiness(analysis.claims, analysis.conflicts).score).toBe(
-        analysis.readiness.score
-      );
+      // Sanity: readiness score matches recomputation (including dependency trap penalty/cap parity)
+      expect(
+        computeReadiness(analysis.claims, analysis.conflicts, {
+          dependencyTraps: analysis.dependencyTraps,
+        }).score
+      ).toBe(analysis.readiness.score);
     });
   }
 });

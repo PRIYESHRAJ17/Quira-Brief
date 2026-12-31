@@ -117,7 +117,7 @@ export function Masthead({
 
   return (
     <header
-      className={`qb-nav fixed left-0 right-0 top-0 z-50 h-14 w-full border-b ${
+      className={`qb-nav fixed left-0 right-0 top-0 z-[60] h-14 w-full border-b ${
         isAccHidden ? "is-acc is-hidden" : isOverDark ? "is-dark" : ""
       }`}
     >

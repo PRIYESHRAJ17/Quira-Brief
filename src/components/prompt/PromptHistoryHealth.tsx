@@ -216,23 +216,23 @@ export function PromptHistoryHealth({
           </button>
           {showHealth && (
             <div className="overflow-x-auto border-t border-[var(--line)] p-2 sm:p-3">
-              <table className="w-full table-fixed font-mono text-[9.5px] sm:min-w-[420px] sm:table-auto sm:text-[10.5px]">
+              <table className="w-full table-fixed font-mono text-[9px] sm:min-w-[420px] sm:table-auto sm:text-[10.5px]">
                 <thead>
-                  <tr className="border-b border-[var(--line)] text-left text-[8.5px] uppercase text-[var(--ink-2)] sm:text-[9px]">
-                    <th className="w-[30px] py-1 pr-1.5 whitespace-nowrap sm:w-auto sm:pr-2">Tier</th>
-                    <th className="py-1 pr-1.5 sm:pr-2">Model</th>
+                  <tr className="border-b border-[var(--line)] text-left text-[8px] uppercase text-[var(--ink-2)] sm:text-[9px]">
+                    <th className="w-[26px] py-1 pr-1 whitespace-nowrap sm:w-auto sm:pr-2">Tier</th>
+                    <th className="py-1 pr-1 sm:pr-2">Model</th>
                     <th className="hidden py-1 pr-2 whitespace-nowrap sm:table-cell">OK / Err</th>
                     <th className="hidden py-1 pr-2 whitespace-nowrap sm:table-cell">Avg ms</th>
-                    <th className="w-[64px] py-1 text-right whitespace-nowrap sm:w-auto sm:text-left">Status</th>
+                    <th className="w-[52px] py-1 text-right whitespace-nowrap sm:w-auto sm:text-left">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {healthRows.map((row) => (
                     <tr key={row.id} className="border-b border-[var(--line)] last:border-b-0">
-                      <td className="num py-1.5 pr-1.5 whitespace-nowrap text-[var(--ink-2)] sm:pr-2">T{row.tier}</td>
+                      <td className="num py-1.5 pr-1 whitespace-nowrap text-[var(--ink-2)] sm:pr-2">T{row.tier}</td>
                       <td
                         title={row.id}
-                        className="max-w-[140px] truncate py-1.5 pr-1.5 text-[var(--ink)] sm:max-w-none sm:pr-2"
+                        className="truncate py-1.5 pr-1 text-[var(--ink)] sm:pr-2"
                       >
                         {row.id}
                       </td>
@@ -254,10 +254,10 @@ export function PromptHistoryHealth({
                     </tr>
                   ))}
                   <tr className="border-t border-[var(--line)] bg-[var(--bg)]">
-                    <td className="num py-1.5 pr-1.5 whitespace-nowrap text-[var(--ink-2)] sm:pr-2">T7</td>
+                    <td className="num py-1.5 pr-1 whitespace-nowrap text-[var(--ink-2)] sm:pr-2">T7</td>
                     <td
                       title="local:deterministic-ts"
-                      className="max-w-[140px] truncate py-1.5 pr-1.5 text-[var(--ink)] sm:max-w-none sm:pr-2"
+                      className="truncate py-1.5 pr-1 text-[var(--ink)] sm:pr-2"
                     >
                       local:deterministic-ts
                     </td>

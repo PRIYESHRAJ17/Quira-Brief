@@ -2838,17 +2838,17 @@ body {
   }
 
   .fin-in .fin-ln:nth-child(1) > span {
-    transition-delay: 0.4s;
+    transition-delay: 0.18s;
   }
 
   .fin-in .fin-ln:nth-child(2) > span {
-    transition-delay: 0.52s;
-    transition-duration: 0.8s;
+    transition-delay: 0.24s;
+    transition-duration: 0.55s;
   }
 
   .fin-in .fin-ln:nth-child(3) > span {
-    transition-delay: 0.64s;
-    transition-duration: 0.8s;
+    transition-delay: 0.3s;
+    transition-duration: 0.55s;
   }
 
   .fin-in .fin-ln.fin-row {
@@ -2868,21 +2868,37 @@ body {
     position: absolute;
     left: 50%;
     top: 50%;
+    z-index: 0;
     width: 6px;
     height: 6px;
     border-radius: 3px;
-    background: #fff;
+    background: rgba(255, 255, 255, 0.72);
     transform: translate(-50%, -50%) scale(0);
     opacity: 0;
     pointer-events: none;
   }
 
   .fin2.lead-in .fin-row > span::before {
-    animation: fin-node 1.05s 0.85s both;
+    animation: fin-node 0.42s 0.08s both;
+  }
+
+  .fin2.fin-instant .fin-row > span::before {
+    display: none;
+  }
+
+  .fin2.fin-instant .fin-disc,
+  .fin2.fin-instant .fin-in .fin-ln > span,
+  .fin2.fin-instant .fin-field,
+  .fin2.fin-instant .fin-field > *,
+  .fin2.fin-instant .fin-field .fin-btn {
+    transition-delay: 0s !important;
+    transition-duration: 0.18s !important;
   }
 
   .fin-field {
     --t: #fff;
+    position: relative;
+    z-index: 2;
     display: flex;
     align-items: center;
     width: 480px;
@@ -2959,7 +2975,7 @@ body {
   }
 
   .fin2.lead-in .fin-field .fin-btn {
-    transition-delay: 1.78s, 1.78s, 0s, 0s;
+    transition-delay: 0.35s, 0.35s, 0s, 0s;
   }
 
   .fin-field .fin-btn:hover {
@@ -3002,11 +3018,11 @@ body {
   }
 
   .fin-in .fin-ln:nth-child(5) > span {
-    transition-delay: 1.95s;
+    transition-delay: 0.42s;
   }
 
   .fin-in .fin-ln:nth-child(6) > span {
-    transition-delay: 2.05s;
+    transition-delay: 0.48s;
   }
 
   .fin2:not(.lead-in) .fin-in .fin-ln > span,

@@ -1533,6 +1533,7 @@ export function PromptPackTab({
         id={`qb-subpanel-${subView}`}
         role="tabpanel"
         aria-labelledby={`qb-subtab-${subView}`}
+        className="pb-12"
       >
       {subView === "grill" && (
         <PromptGrillWizard
