@@ -230,8 +230,8 @@ export function useBriefWorkbench() {
       setSelectedDimension(null);
       setActiveCitation(null);
 
-      // Quota-protection cache: identical (maskedText, forceHeuristic) costs 0 Gemini calls
-      const cacheKey = `${forceHeuristic ? "local" : "auto"}::${maskedText}`;
+      // Quota-protection cache: identical (maskedText, engine, shield) costs 0 API calls
+      const cacheKey = `${forceHeuristic ? "local" : "auto"}::${piiShieldEnabled ? "s1" : "s0"}::${maskedText}`;
       const cachedPayload = responseCacheRef.current.get(cacheKey);
       if (cachedPayload) {
         const now = new Date().toISOString();
@@ -297,6 +297,7 @@ export function useBriefWorkbench() {
             text: maskedText,
             piiMaskedTokens,
             forceHeuristic,
+            piiShieldEnabled,
           },
           {
             onStage: applyStageEvent,

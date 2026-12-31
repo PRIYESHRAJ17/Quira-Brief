@@ -15,6 +15,7 @@ export const AnalyzeRequestSchema = z
     text: z.string(),
     piiMaskedTokens: z.number().int().min(0).max(500).default(0),
     forceHeuristic: z.boolean().default(false),
+    piiShieldEnabled: z.boolean().default(true),
   })
   .strict();
 

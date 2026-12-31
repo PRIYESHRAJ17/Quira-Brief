@@ -182,7 +182,7 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const { text, piiMaskedTokens, forceHeuristic } = parsedBody.data;
+  const { text, piiMaskedTokens, forceHeuristic, piiShieldEnabled } = parsedBody.data;
 
   // 3b. Sliding-window per-IP rate limit (protects free Gemini quota from abuse loops)
   const limit = checkRateLimit(
@@ -267,12 +267,13 @@ export async function POST(request: Request): Promise<Response> {
           detail: `${threadMessages.length} turn(s) · ${vaguenessSpans.length} vague span(s) · ${dependencyTraps.length} trap(s) · ${detectedDomain.label}`,
         } satisfies SseStageEvent);
 
-        // STAGE 2A & 2B: Dual-Agent Gemini (with automatic heuristic fallback)
+        // STAGE 2A & 2B: 7-Tier Dual-Agent AI Failover (with automatic local Tier 7 fallback)
         const extraction = await runDualAgentExtraction({
           rawSource: normalized.text,
           vaguenessSpans,
           dependencyTraps,
           forceHeuristic,
+          allowKeylessPublic: piiShieldEnabled,
           signal: request.signal,
           onStage: (ev) => safeEnqueue("stage", ev),
         });
