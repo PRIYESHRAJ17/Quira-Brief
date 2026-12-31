@@ -102,5 +102,5 @@ npm run build       # Production Next.js build
 
 ## Team Knight Rebels (DSATM)
 
-- **Priyesh Raj** (`raj17priyesh@gmail.com`) — Backend, Frontend, Deterministic Firewall, Prompt Lab & Docs
-- **Shyam Swaroop N** (`shyamswaroopn@gmail.com`) — UI/UX & Research
+- **Priyesh Raj**
+- **Shyam Swaroop N**
