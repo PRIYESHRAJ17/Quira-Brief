@@ -2237,7 +2237,12 @@ body {
     transition-delay: calc(var(--i, 0) * 0.12s);
   }
 
-  .pf-rv.on {
+  .pf-rv.on,
+  .pf-fig.open,
+  .pf-fig:hover,
+  .pf-fig:focus-within,
+  .pf-vis:hover,
+  .pf-vis:focus-within {
     opacity: 1;
     transform: none;
   }

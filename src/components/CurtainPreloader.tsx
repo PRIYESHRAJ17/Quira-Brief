@@ -1,6 +1,9 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 /**
  * Exact SumsLab split orange #FF3D00 curtain preloader.
@@ -10,7 +13,7 @@ import { useLayoutEffect, useState } from "react";
 export function CurtainPreloader() {
   const [phase, setPhase] = useState<"closed" | "opening" | "done">("closed");
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;

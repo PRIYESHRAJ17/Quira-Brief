@@ -998,13 +998,19 @@ export function PromptPackTab({
       const data = (await resp.json()) as GrillQuestionsResponse;
       if (data.engine === "cloud" && data.questions.length >= 8) {
         setGrillCustomQuestions(data.questions);
+        setGrillAnswers({});
+        setLastSyncedGrillSig("");
         onNotify(`Generated ${data.questions.length} AI questions (${data.modelUsed ?? "cloud"})`);
       } else {
         setGrillCustomQuestions(undefined);
+        setGrillAnswers({});
+        setLastSyncedGrillSig("");
         onNotify(data.fallbackReason ?? "Using instant adaptive 10-question engine");
       }
     } catch {
       setGrillCustomQuestions(undefined);
+      setGrillAnswers({});
+      setLastSyncedGrillSig("");
       onNotify("Cloud unavailable — using instant adaptive 10-question engine");
     } finally {
       setIsGeneratingGrill(false);
@@ -1512,6 +1518,7 @@ export function PromptPackTab({
           onSelectAnswer={handleSelectGrillAnswer}
           onResetAnswers={() => {
             setGrillAnswers({});
+            setLastSyncedGrillSig("");
             setGrillCustomQuestions(undefined);
           }}
           onGenerateAiQuestions={() => void handleGenerateAiGrill()}

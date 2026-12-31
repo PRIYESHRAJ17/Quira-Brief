@@ -10,6 +10,7 @@ import {
   type BriefSession,
   type ExpectationMismatch,
 } from "@/lib/firewall";
+import { MAX_INPUT_CHARS } from "@/lib/firewall/normalizer";
 import type { ActiveCitation } from "@/hooks/useBriefWorkbench";
 
 interface SourceProofPaneProps {
@@ -385,9 +386,10 @@ export function SourceProofPane({
           <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
             <strong>Input truncated:</strong>{" "}
-            {session.maskedSource.length.toLocaleString()} chars analyzed ·{" "}
-            {Math.max(0, session.originalLength - session.maskedSource.length).toLocaleString()}{" "}
-            chars dropped (limit 15,000 chars). Split long briefs into sections for full coverage.
+            {Math.min(session.originalLength, MAX_INPUT_CHARS).toLocaleString()} chars analyzed ·{" "}
+            {Math.max(0, session.originalLength - MAX_INPUT_CHARS).toLocaleString()}{" "}
+            chars dropped (limit {MAX_INPUT_CHARS.toLocaleString()} chars). Split long briefs into
+            sections for full coverage.
           </span>
         </div>
       )}
