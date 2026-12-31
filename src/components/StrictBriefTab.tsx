@@ -150,7 +150,11 @@ export function StrictBriefTab({
           const gateField = revisionGate.fields.find((f) => f.dim === field.dim);
           const gateBadge = gateField ? GATE_BADGE_MAP[gateField.status] : null;
           return (
-            <div key={field.dim} className="tick bg-[var(--paper-pure)] p-4">
+            <div
+              key={field.dim}
+              id={`brief-dim-${field.dim}`}
+              className="tick scroll-mt-24 bg-[var(--paper-pure)] p-4"
+            >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-[family-name:var(--font-display)] text-[15px] font-medium text-[var(--ink)]">

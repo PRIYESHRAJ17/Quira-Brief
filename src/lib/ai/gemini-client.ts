@@ -19,6 +19,7 @@ import {
   extractJsonObjectText,
   getEligibleCloudTiers,
   isHostRateLimitError,
+  isNonRetryableAuthError,
   isTierInCooldown,
   recordTierFailure,
   recordTierSuccess,
@@ -69,7 +70,7 @@ function stripForbiddenSchemaKeys(node: unknown): unknown {
   return node;
 }
 
-const FENCE_TAG_REGEX = /<\s*\/?\s*untrusted_client_request\b(?:[^>]*>)?/gi;
+export const FENCE_TAG_REGEX = /<\s*\/?\s*untrusted_client_request\b(?:[^>]*>)?/gi;
 
 /**
  * Defensively neutralizes any embedded fence breakout tags (including unclosed/half-open
@@ -78,18 +79,6 @@ const FENCE_TAG_REGEX = /<\s*\/?\s*untrusted_client_request\b(?:[^>]*>)?/gi;
 export function fenceUntrustedRequest(rawText: string): string {
   const neutralized = rawText.replace(FENCE_TAG_REGEX, "[ESCAPED_FENCE_TAG]");
   return `<untrusted_client_request>\n${neutralized}\n</untrusted_client_request>`;
-}
-
-function isNonRetryableAuthError(err: unknown): boolean {
-  const lower = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
-  return (
-    lower.includes("401") ||
-    lower.includes("403") ||
-    lower.includes("api_key_invalid") ||
-    lower.includes("invalid api key") ||
-    lower.includes("unauthenticated") ||
-    lower.includes("permission_denied")
-  );
 }
 
 /**
@@ -184,7 +173,7 @@ CRITICAL RULES:
 const AGENT_A_JSON_SCHEMA = toGeminiJsonSchema(AgentAMinerOutputSchema);
 const AGENT_B_JSON_SCHEMA = toGeminiJsonSchema(AgentBSkepticOutputSchema);
 
-async function runWithTimeout<T>(
+export async function runWithTimeout<T>(
   operation: (signal: AbortSignal) => Promise<T>,
   timeoutMs: number,
   externalSignal?: AbortSignal
@@ -264,7 +253,7 @@ async function callModelChainWithValidation<T>(
   throw lastError ?? new Error("All Gemini models failed.");
 }
 
-async function callSevenTierChainWithValidation<T>(params: {
+export async function callSevenTierChainWithValidation<T>(params: {
   systemInstruction: string;
   userPrompt: string;
   schemaHint: string;
@@ -273,6 +262,8 @@ async function callSevenTierChainWithValidation<T>(params: {
   tiers: readonly ProviderTierConfig[];
   keys: ProviderEnvKeys;
   timeoutOverrideMs?: number;
+  chainDeadlineMs?: number;
+  perTierTimeoutCapMs?: number;
   signal?: AbortSignal;
   geminiGenerateJson?: GenerateJsonFn;
   fetchFn?: FetchLike;
@@ -280,7 +271,7 @@ async function callSevenTierChainWithValidation<T>(params: {
   let lastError: unknown;
   const authFailedProviders = new Set<CloudProviderId>();
   let pollinationsRateLimited = false;
-  const chainDeadline = Date.now() + 35_000;
+  const chainDeadline = Date.now() + (params.chainDeadlineMs ?? 35_000);
 
   for (const tier of params.tiers) {
     if (params.signal?.aborted) {
@@ -304,7 +295,12 @@ async function callSevenTierChainWithValidation<T>(params: {
       continue;
     }
 
-    const timeoutMs = Math.min(params.timeoutOverrideMs ?? tier.timeoutMs, remainingBudgetMs);
+    const tierCap = params.perTierTimeoutCapMs ?? Number.POSITIVE_INFINITY;
+    const timeoutMs = Math.min(
+      params.timeoutOverrideMs ?? tier.timeoutMs,
+      tierCap,
+      remainingBudgetMs
+    );
     const tierStartMs = performance.now();
 
     try {
@@ -383,7 +379,7 @@ async function callSevenTierChainWithValidation<T>(params: {
   throw lastError ?? new Error("All eligible cloud AI tiers are in cooldown or rate limited.");
 }
 
-function createSdkGenerateJson(apiKey: string): GenerateJsonFn {
+export function createSdkGenerateJson(apiKey: string): GenerateJsonFn {
   const ai = new GoogleGenAI({ apiKey });
   return async ({
     model,

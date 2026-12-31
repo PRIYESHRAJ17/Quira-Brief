@@ -75,12 +75,17 @@ export default function HomePage() {
   const handleExportMarkdown = async () => {
     if (!wb.activeSession || !wb.compiledArtifacts) return;
     let md = formatBriefAsMarkdown(wb.activeSession, wb.compiledArtifacts, false);
-    if (wb.activeSession.piiMap.length > 0) {
-      md = rehydrateText(md, wb.activeSession.piiMap);
+    const shouldRehydrate = Boolean(wb.activeSession.promptStudioState?.rehydratePii);
+    if (shouldRehydrate && wb.activeSession.piiMap.length > 0) {
+      md = rehydrateText(md, wb.activeSession.piiMap, { includeSecrets: false });
     }
     try {
       await navigator.clipboard.writeText(md);
-      wb.showToast("Exported full brief Markdown to clipboard");
+      wb.showToast(
+        shouldRehydrate
+          ? "Exported full brief Markdown (PII rehydrated, secrets masked)"
+          : "Exported full brief Markdown (PII masked)"
+      );
     } catch {
       const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
@@ -92,6 +97,19 @@ export default function HomePage() {
       wb.showToast("Downloaded quira-brief.md");
     }
   };
+
+  const handleJumpToBriefDimension = useCallback(
+    (dim: string) => {
+      wb.setActiveTab("brief");
+      window.setTimeout(() => {
+        const el = document.getElementById(`brief-dim-${dim}`);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }, 60);
+    },
+    [wb]
+  );
 
   const tabItems: Array<{
     id: WorkbenchTab;
@@ -298,6 +316,8 @@ export default function HomePage() {
                       artifacts={wb.compiledArtifacts}
                       revisionGate={wb.revisionGate}
                       onRollback={wb.rollbackToVersion}
+                      onUpdateStudioState={wb.updatePromptStudioState}
+                      onJumpToBriefDimension={handleJumpToBriefDimension}
                       onNotify={wb.showToast}
                     />
                   )}

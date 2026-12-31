@@ -284,7 +284,7 @@ export interface ThreadMessage {
 
 export interface PiiEntry {
   token: string;
-  kind: "EMAIL" | "PHONE" | "URL";
+  kind: "EMAIL" | "PHONE" | "URL" | "SECRET";
   original: string;
 }
 
@@ -295,8 +295,41 @@ export interface PiiMaskResult {
     email: number;
     phone: number;
     url: number;
+    secret: number;
   };
   totalMasked: number;
+}
+
+export interface CachedOptimizedPromptState {
+  cacheKey: string;
+  prompt: string;
+  engine: "cloud" | "local";
+  modelUsed?: string;
+  verifierStatus: "verified" | "repaired" | "rejected_hallucination";
+  violations: string[];
+  changelog: string[];
+  estimatedScore?: number;
+  createdAt: string;
+  fallbackReason?: string;
+}
+
+export interface PromptStudioState {
+  target: string;
+  modelFamily: string;
+  mode: string;
+  includeQuotes: boolean;
+  includeExclusions: boolean;
+  includeAcceptanceChecks: boolean;
+  includeFollowUps: boolean;
+  rehydratePii: boolean;
+  cursorGlobs: string;
+  cursorAlwaysApply: boolean;
+  variableBindings: Record<string, string>;
+  wizardIds: string[];
+  includeExamples: boolean;
+  expectedResults: string;
+  refinementNotes: string[];
+  cachedOptimized?: CachedOptimizedPromptState | null;
 }
 
 export interface BriefVersionSnapshot {
@@ -350,6 +383,7 @@ export interface BriefSession {
   readiness: ReadinessBreakdown;
   audit: FirewallAudit;
   versions?: BriefVersionSnapshot[];
+  promptStudioState?: PromptStudioState;
 }
 
 /**

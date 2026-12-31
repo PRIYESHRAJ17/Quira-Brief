@@ -23,6 +23,7 @@ import {
   type BriefDimension,
   type BriefSession,
   type BriefVersionSnapshot,
+  type PromptStudioState,
   type VerifiedClaim,
 } from "@/lib/firewall";
 import {
@@ -155,6 +156,7 @@ export function useBriefWorkbench() {
   const responseCacheRef = useRef<Map<string, AnalyzeCompletePayload>>(new Map());
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editSnapshotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const studioSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -177,6 +179,7 @@ export function useBriefWorkbench() {
       abortRef.current?.abort();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (editSnapshotTimerRef.current) clearTimeout(editSnapshotTimerRef.current);
+      if (studioSaveTimerRef.current) clearTimeout(studioSaveTimerRef.current);
     };
   }, []);
 
@@ -577,6 +580,23 @@ export function useBriefWorkbench() {
     [mutateActiveSession]
   );
 
+  const updatePromptStudioState = useCallback((nextStudio: PromptStudioState) => {
+    setActiveSession((prev) => {
+      if (!prev) return prev;
+      const next: BriefSession = {
+        ...prev,
+        promptStudioState: nextStudio,
+        updatedAt: new Date().toISOString(),
+      };
+      setSavedSessions((list) => [next, ...list.filter((s) => s.id !== next.id)]);
+      if (studioSaveTimerRef.current) clearTimeout(studioSaveTimerRef.current);
+      studioSaveTimerRef.current = setTimeout(() => {
+        void saveBriefSession(next);
+      }, 300);
+      return next;
+    });
+  }, []);
+
   const toggleChecklistItem = useCallback(
     (id: string) => {
       mutateActiveSession((s) => ({
@@ -764,6 +784,7 @@ export function useBriefWorkbench() {
     resolveTrap,
     addTaggedSpanClaim,
     updateBriefEdit,
+    updatePromptStudioState,
     toggleChecklistItem,
     toggleQuestionIncluded,
     markQuestionAnswered,

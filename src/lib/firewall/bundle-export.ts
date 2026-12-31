@@ -12,6 +12,15 @@ export interface PromptPackMetadata {
   estimatedTokens: number;
   lineCount: number;
   isLockedStopMode: boolean;
+  modelFamily?: string;
+  optimizerEngine?: "cloud" | "local" | "none";
+  verifierStatus?: "verified" | "repaired" | "rejected_hallucination" | "none";
+  variablesCount?: number;
+  assertionsPassed?: number;
+  assertionsTotal?: number;
+  redTeamPassed?: number;
+  redTeamTotal?: number;
+  naiveVsOptimizedDelta?: number;
 }
 
 export interface ProjectAuditBundle {

@@ -145,6 +145,27 @@ export const AGENT_B_SCHEMA_HINT = `Return ONLY a single valid JSON object match
   ]
 }`;
 
+export const OPTIMIZER_SCHEMA_HINT = `Return ONLY a single valid JSON object matching exactly:
+{
+  "optimizedPrompt": "complete improved prompt preserving EVERY verbatim quote anchor, STOP gate, and zero-invention guardrail",
+  "changelog": ["concise bullet describing each concrete improvement"],
+  "warnings": ["optional honest caveat or empty array"],
+  "preservedQuoteCount": 0,
+  "estimatedScore": 0
+}`;
+
+export function isNonRetryableAuthError(err: unknown): boolean {
+  const lower = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+  return (
+    lower.includes("401") ||
+    lower.includes("403") ||
+    lower.includes("api_key_invalid") ||
+    lower.includes("invalid api key") ||
+    lower.includes("unauthenticated") ||
+    lower.includes("permission_denied")
+  );
+}
+
 /**
  * Strips optional markdown code fences or prose preambles so JSON.parse
  * succeeds on well-formed OpenAI-compatible & Pollinations responses.
@@ -415,6 +436,7 @@ export async function callOpenAiCompatibleJson(params: {
   userPrompt: string;
   schemaHint: string;
   abortSignal: AbortSignal;
+  temperature?: number;
   extraHeaders?: Record<string, string>;
   fetchFn?: FetchLike;
 }): Promise<string> {
@@ -428,7 +450,7 @@ export async function callOpenAiCompatibleJson(params: {
     },
     body: JSON.stringify({
       model: params.model,
-      temperature: 0.1,
+      temperature: params.temperature ?? 0.1,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: `${params.systemInstruction}\n\n${params.schemaHint}` },
