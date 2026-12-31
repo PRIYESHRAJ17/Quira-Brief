@@ -177,7 +177,8 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
     expect(chain.content).toContain("<personalized_interview_specs>");
     expect(chain.redTeamReport.passedCount).toBe(chain.redTeamReport.totalCount);
     const antiAxis = chain.quality.axes.find((a) => a.id === "antiAssumption");
-    expect(antiAxis?.score).toBeGreaterThanOrEqual(17);
+    // Without <post_draft_retraction> or <examples>, extreme harsh rubric holds Anti-Assumption at 12/20
+    expect(antiAxis?.score).toBe(12);
   });
 
   it("has zero vagueness-lexicon collisions across every Grill-Me branch and option", () => {
@@ -211,8 +212,8 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
     }
   });
 
-  it("enforces brutal caps (Preset 01 <= 68, Preset 02 <= 62) and earns 95+ A+ only after sync + contract + optimize", () => {
-    // 1. Preset 01 initial -> <= 68 GUARDED
+  it("enforces extreme harsh caps (Preset 01 <= 33, Preset 02 <= 38) and earns 95+ A+ only after full 6-pillar mastery", () => {
+    // 1. Preset 01 initial -> <= 33 GUARDED (brutal lock cap!)
     const p1 = makeSession(0);
     const p1Art = compileBriefArtifacts(p1);
     const p1Gate = verifyRevisionAgainstFindings(p1, p1Art);
@@ -227,9 +228,9 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
       wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
     });
     expect(p1Init.quality.grade).toBe("GUARDED");
-    expect(p1Init.quality.totalScore).toBeLessThanOrEqual(68);
+    expect(p1Init.quality.totalScore).toBeLessThanOrEqual(33);
 
-    // 2. Preset 02 initial -> <= 62 GUARDED (conflict cap)
+    // 2. Preset 02 initial -> <= 38 GUARDED (brutal conflict cap!)
     const p2 = makeSession(1);
     const p2Art = compileBriefArtifacts(p2);
     const p2Gate = verifyRevisionAgainstFindings(p2, p2Art);
@@ -244,7 +245,7 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
       wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
     });
     expect(p2Init.quality.grade).toBe("GUARDED");
-    expect(p2Init.quality.totalScore).toBeLessThanOrEqual(62);
+    expect(p2Init.quality.totalScore).toBeLessThanOrEqual(38);
 
     // 3. Simulate answering all 10 Grill-Me Qs & auto-syncing into Preset 02
     const qs2 = generateGrillQuestions(p2, p2Art, p2Gate, {}, "");
@@ -308,14 +309,15 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
       grillAnswersBlock: grillSummary.block,
       grillAnsweredCount: grillSummary.answeredCount,
     });
-    // Honest: still < 95 without Pro Contract & retraction pass!
-    expect(afterSync.quality.totalScore).toBeGreaterThanOrEqual(88);
-    expect(afterSync.quality.totalScore).toBeLessThan(95);
+    // Brutal: right after Grill-Me sync (before Audience/Contract/Examples/Refinement/Optimize) <= 84!
+    expect(afterSync.quality.totalScore).toBeLessThanOrEqual(84);
 
-    // Earned 95+ A+ after adding Pro Contract + local meta-optimizer
+    // Earned 95+ A+ ONLY after ALL 6 pillars: Audience + >=40-char Contract + Examples + Refinement + Optimize
     const expectedResults =
       "Start with a 2-sentence executive verdict, include a Markdown trade-off table, and end with measurable acceptance checks.";
-    const withContract = compileVerifiedPrompt(syncedP2, sArt, sGate, {
+    const refinementInstruction =
+      "Format output around a verdict-first executive summary and Markdown decision trade-off table.";
+    const withAll = compileVerifiedPrompt(syncedP2, sArt, sGate, {
       target: "universal",
       mode: "strict",
       includeQuotes: true,
@@ -324,12 +326,15 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
       includeFollowUps: true,
       rehydratePii: false,
       wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
+      includeExamples: true,
+      variableBindings: { TARGET_AUDIENCE: "B2B SaaS founders & product leads" },
       expectedResults,
+      refinementNotes: [refinementInstruction],
       grillAnswersBlock: grillSummary.block,
       grillAnsweredCount: grillSummary.answeredCount,
     });
     const opt = runLocalMetaOptimizer({
-      compiledPrompt: withContract.content,
+      compiledPrompt: withAll.content,
       rawSource: syncedP2.maskedSource,
       verifiedQuotes: [],
       targetId: "universal",
@@ -337,6 +342,7 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
       mode: "strict",
       isLockedStopMode: false,
       expectedResults,
+      refinementInstruction,
     });
     const finalEarned = compileVerifiedPrompt(syncedP2, sArt, sGate, {
       target: "universal",
@@ -347,7 +353,10 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
       includeFollowUps: true,
       rehydratePii: false,
       wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
+      includeExamples: true,
+      variableBindings: { TARGET_AUDIENCE: "B2B SaaS founders & product leads" },
       expectedResults,
+      refinementNotes: [refinementInstruction],
       grillAnswersBlock: grillSummary.block,
       grillAnsweredCount: grillSummary.answeredCount,
       isMetaOptimized: true,

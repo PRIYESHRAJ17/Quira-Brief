@@ -1407,7 +1407,9 @@ export function PromptPackTab({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
                       className={`border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
-                        displayedQuality.grade === "GUARDED"
+                        displayedQuality.grade === "GUARDED" ||
+                        displayedQuality.grade === "D" ||
+                        displayedQuality.grade === "F"
                           ? "border-[var(--acc)] bg-[rgba(255,61,0,0.08)] text-[var(--acc)]"
                           : displayedQuality.totalScore >= 95
                             ? "border-[var(--ok)] bg-[var(--ok-bg)] text-[var(--ok)]"
@@ -1558,10 +1560,12 @@ export function PromptPackTab({
             {displayedQuality.warnings.length > 0 && (
               <div className="mt-2.5 space-y-1 border-t border-[var(--line)] pt-2">
                 {displayedQuality.warnings.map((w, i) => {
-                  const isVarWarn = /\{\{VARIABLE\}\}/i.test(w);
+                  const isVarWarn = /\{\{VARIABLE\}\}|TARGET_AUDIENCE/i.test(w);
                   const isOptWarn = /Optimize Local|retraction/i.test(w);
                   const isContractWarn = /Expected Results/i.test(w);
                   const isVagueWarn = /vague term\(s\) remain/i.test(w);
+                  const isExamplesWarn = /Few-Shot|Good\/Bad/i.test(w);
+                  const isRefineWarn = /refinement pass/i.test(w);
                   const jumpTarget = isVarWarn ? "vars" : "grill";
                   return (
                     <button
@@ -1572,6 +1576,13 @@ export function PromptPackTab({
                           handleTightenVagueSpecs();
                         } else if (isOptWarn) {
                           handleOptimizeLocal();
+                        } else if (isExamplesWarn) {
+                          setIncludeExamples(true);
+                          onNotify("Enabled Few-Shot Good/Bad <examples> (+4 Anti-Assumption)");
+                        } else if (isRefineWarn) {
+                          handleApplyRefinement(
+                            "Format output around a verdict-first executive summary and Markdown decision trade-off table."
+                          );
                         } else if (isContractWarn) {
                           setExpectedResults(PRO_CONTRACT_TEXT);
                           onNotify("Added zero-vague Pro Expected Results contract (+4 pts)");
@@ -1599,17 +1610,35 @@ export function PromptPackTab({
             grillAnsweredCount={grillSummary.answeredCount}
             grillTotalCount={grillSummary.totalCount}
             unresolvedVarCount={compiled.unresolvedVariables.length}
-            hasExpectedContract={Boolean(
-              expectedResults.trim() ||
-                variableBindings["TARGET_AUDIENCE"]?.trim() ||
-                /<expected_results>/i.test(activeDisplayedPrompt)
-            )}
+            hasExpectedContract={
+              (expectedResults.trim().length >= 40 ||
+                /<expected_results>[\s\S]{40,}<\/expected_results>/i.test(activeDisplayedPrompt)) &&
+              /table|json|checklist|verdict|schema|bullet|markdown|sections?/i.test(
+                expectedResults.trim() || activeDisplayedPrompt
+              )
+            }
+            hasTargetAudience={
+              (variableBindings["TARGET_AUDIENCE"]?.trim().length ?? 0) >= 6 ||
+              /<target_audience>[\s\S]{6,}<\/target_audience>/i.test(activeDisplayedPrompt)
+            }
+            needsExamples={
+              !includeExamples &&
+              target !== "perplexity" &&
+              modelFamily !== "deep_research" &&
+              modelFamily !== "reasoning"
+            }
+            hasRefinementPass={
+              refinementNotes.some((n) => n.trim().length >= 10) ||
+              /<refinement_directives>[\s\S]{10,}<\/refinement_directives>/i.test(
+                activeDisplayedPrompt
+              )
+            }
             hasAllGuardrails={
               includeQuotes &&
               includeExclusions &&
               includeAcceptanceChecks &&
               includeFollowUps &&
-              wizardIds.length >= 4
+              wizardIds.length >= 5
             }
             hasRetraction={
               /<post_draft_retraction>/i.test(activeDisplayedPrompt) ||
@@ -1624,6 +1653,19 @@ export function PromptPackTab({
             onSyncGrillNow={handleSyncGrill}
             onOpenGrill={() => setSubView("grill")}
             onOpenVars={() => setSubView("vars")}
+            onOpenVarsForAudience={() => {
+              setSubView("vars");
+              onNotify("Fill TARGET_AUDIENCE to remove the ≤ 89 cap (+3 pts)");
+            }}
+            onEnableExamples={() => {
+              setIncludeExamples(true);
+              onNotify("Enabled Few-Shot Good/Bad <examples> (+4 Anti-Assumption)");
+            }}
+            onApplyRefinementPass={() =>
+              handleApplyRefinement(
+                "Format output around a verdict-first executive summary and Markdown decision trade-off table."
+              )
+            }
             onAddProContract={() => {
               setExpectedResults(PRO_CONTRACT_TEXT);
               onNotify("Added zero-vague Pro Expected Results contract (+4 pts)");

@@ -12,6 +12,9 @@ interface PromptRoadmapTo95Props {
   grillTotalCount: number;
   unresolvedVarCount: number;
   hasExpectedContract: boolean;
+  hasTargetAudience: boolean;
+  needsExamples: boolean;
+  hasRefinementPass: boolean;
   hasAllGuardrails: boolean;
   hasRetraction: boolean;
   vagueBlockerTerms: string[];
@@ -23,6 +26,9 @@ interface PromptRoadmapTo95Props {
   onSyncGrillNow: () => void;
   onOpenGrill: () => void;
   onOpenVars: () => void;
+  onOpenVarsForAudience: () => void;
+  onEnableExamples: () => void;
+  onApplyRefinementPass: () => void;
   onAddProContract: () => void;
   onEnableAllGuardrails: () => void;
   onOptimizeLocal: () => void;
@@ -38,6 +44,12 @@ interface RoadmapStep {
   icon: "grill" | "vars" | "contract" | "guardrails" | "optimize";
 }
 
+function hasConflictOrCapText(hasConflicts: boolean, blockedDimCount: number): string {
+  if (hasConflicts) return "brutal ≤ 38";
+  const cap = Math.max(25, 58 - blockedDimCount * 5);
+  return `brutal ≤ ${cap}`;
+}
+
 /**
  * Actionable, zero-confusion step-by-step checklist explaining EXACTLY
  * why a prompt scored below 95 and giving 1-click buttons to earn 95+ A+.
@@ -51,6 +63,9 @@ export function PromptRoadmapTo95({
   grillTotalCount,
   unresolvedVarCount,
   hasExpectedContract,
+  hasTargetAudience,
+  needsExamples,
+  hasRefinementPass,
   hasAllGuardrails,
   hasRetraction,
   vagueBlockerTerms,
@@ -62,6 +77,9 @@ export function PromptRoadmapTo95({
   onSyncGrillNow,
   onOpenGrill,
   onOpenVars,
+  onOpenVarsForAudience,
+  onEnableExamples,
+  onApplyRefinementPass,
   onAddProContract,
   onEnableAllGuardrails,
   onOptimizeLocal,
@@ -92,20 +110,19 @@ export function PromptRoadmapTo95({
     steps.push({
       id: "tighten-vague",
       title: `Replace ${vagueBlockerTerms.length} vague term(s) blocking ${vagueBlockedDimCount} dim(s)`,
-      detail: `Flagged: ${previewTerms}${extraCount}. Swap with measurable specs to lift the ≤ 68 cap immediately.`,
+      detail: `Flagged: ${previewTerms}${extraCount}. Swap with measurable specs to lift the brutal ≤ 55/GUARDED cap.`,
       impact: "Unlocks cap",
       cta: "Auto-Tighten Vague Words →",
       onClick: onTightenVagueSpecs,
       icon: "guardrails",
     });
   } else if (isLockedStopMode || blockedDimCount > 0 || hasConflicts) {
+    const capText = hasConflictOrCapText(hasConflicts, blockedDimCount);
     if (hasUnsyncedGrillAnswers && grillAnsweredCount > 0) {
       steps.push({
         id: "sync-grill",
         title: `Sync ${grillAnsweredCount} answered Grill-Me Q(s) into the brief`,
-        detail: hasConflicts
-          ? "Auto-resolves open conflicts, traps & vague titles — lifts the ≤ 62 conflict cap."
-          : `Settles ${blockedDimCount} blocked dimension(s) — lifts the ≤ 68 STOP-AND-ASK cap.`,
+        detail: `Auto-resolves open conflicts, traps & vague titles — lifts the ${capText} cap.`,
         impact: "Unlocks cap",
         cta: `Sync ${grillAnsweredCount} Answers Now →`,
         onClick: onSyncGrillNow,
@@ -117,9 +134,7 @@ export function PromptRoadmapTo95({
       steps.push({
         id: "answer-remaining",
         title: `Answer ${unansweredGrillCount} remaining Grill-Me Q(s)${openHint}`,
-        detail: hasConflicts
-          ? "Conflicts cap prompt score ≤ 62 (GUARDED). Finish remaining Qs to auto-resolve."
-          : `Covers remaining open dimension(s)${openHint} to lift the ≤ 68 STOP-AND-ASK cap.`,
+        detail: `Covers remaining open dimension(s)${openHint} to lift the ${capText} cap.`,
         impact: "Unlocks cap",
         cta: `Answer ${unansweredGrillCount} Remaining Q(s) →`,
         onClick: onOpenGrill,
@@ -130,9 +145,7 @@ export function PromptRoadmapTo95({
       steps.push({
         id: "start-grill",
         title: `Settle ${labelList} in /grill-me`,
-        detail: hasConflicts
-          ? "Conflicts cap prompt score ≤ 62 (GUARDED). Answer 10 fast Qs to auto-resolve cleanly."
-          : "Missing/vague specs cap prompt score ≤ 68 (GUARDED). Review & save answers to unlock.",
+        detail: `Review & save answers for ${labelList} to lift the ${capText} cap.`,
         impact: "Unlocks cap",
         cta: `Settle ${labelList} in /grill-me →`,
         onClick: onOpenGrill,
@@ -145,8 +158,8 @@ export function PromptRoadmapTo95({
     steps.push({
       id: "fill-vars",
       title: `Fill ${unresolvedVarCount} unresolved {{VARIABLE}} placeholder(s)`,
-      detail: "Open placeholders remove clarity points and enforce a hard ≤ 86 score cap.",
-      impact: "Removes ≤ 86 cap",
+      detail: "Open placeholders destroy clarity points and enforce a hard ≤ 74 score cap.",
+      impact: "Removes ≤ 74 cap",
       cta: `Fill ${unresolvedVarCount} Var(s) →`,
       onClick: onOpenVars,
       icon: "vars",
@@ -165,14 +178,50 @@ export function PromptRoadmapTo95({
     });
   }
 
+  if (!hasTargetAudience) {
+    steps.push({
+      id: "audience",
+      title: "Define Target Audience (TARGET_AUDIENCE)",
+      detail: "Prompts without a concrete audience cap brutally at ≤ 89. Set who this output is for in Vars & Wizard.",
+      impact: "Removes ≤ 89 cap · +3 pts",
+      cta: "Set Target Audience →",
+      onClick: onOpenVarsForAudience,
+      icon: "vars",
+    });
+  }
+
   if (!hasExpectedContract) {
     steps.push({
       id: "contract",
-      title: "Add a concrete Expected Results output contract",
-      detail: "Tells the target AI the exact verdict table, acceptance checks & zero-guess deliverable shape.",
-      impact: "+4 pts",
-      cta: "Add Pro Contract",
+      title: "Add ≥40-char structured Expected Results contract",
+      detail: "Locks verdict table, checklist, or JSON schema so the AI cannot drift.",
+      impact: "Removes ≤ 89 cap · +4 pts",
+      cta: "Add Output Contract",
       onClick: onAddProContract,
+      icon: "contract",
+    });
+  }
+
+  if (needsExamples) {
+    steps.push({
+      id: "examples",
+      title: "Enable Few-Shot Good/Bad <examples>",
+      detail: "Shows concrete passing vs rejected rows to stop AI guessing formats.",
+      impact: "+4 pts",
+      cta: "Enable Good/Bad Examples",
+      onClick: onEnableExamples,
+      icon: "guardrails",
+    });
+  }
+
+  if (!hasRefinementPass) {
+    steps.push({
+      id: "refine",
+      title: "Apply at least 1 adversarial refinement pass",
+      detail: "Tightens executive verdict framing and trade-off rigor via a Quick Refine directive.",
+      impact: "+3 pts",
+      cta: "Apply Executive Table",
+      onClick: onApplyRefinementPass,
       icon: "contract",
     });
   }
@@ -180,9 +229,9 @@ export function PromptRoadmapTo95({
   if (!hasRetraction) {
     steps.push({
       id: "optimize",
-      title: "Run local Meta-Optimizer (0 API quota)",
+      title: "Run post-draft retraction optimization (0 API quota)",
       detail: "Appends Anthropic two-step post-draft retraction & native adaptive-thinking guard.",
-      impact: "+3 to +7 pts",
+      impact: "Removes ≤ 84 cap · +4 pts",
       cta: "Optimize Local (0 Quota)",
       onClick: onOptimizeLocal,
       icon: "optimize",
@@ -211,7 +260,7 @@ export function PromptRoadmapTo95({
           <span>How to Reach 95+ (Step-by-Step)</span>
         </div>
         <span className="num border border-[var(--acc)] bg-[rgba(255,61,0,0.08)] px-2 py-0.5 font-mono text-[9px] font-semibold uppercase text-[var(--acc)]">
-          Now {quality.totalScore}/100 · {quality.grade}
+          HARSH AUDIT · NOW {quality.totalScore}/100 · {quality.grade}
           {ptsNeeded > 0 ? ` · Need +${ptsNeeded}` : ""}
         </span>
       </div>

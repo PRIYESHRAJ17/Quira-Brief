@@ -157,7 +157,7 @@ export interface PromptQualityAxis {
 
 export interface PromptQualityReport {
   totalScore: number; // 0..100
-  grade: "A+" | "A" | "B+" | "B" | "C" | "D" | "GUARDED";
+  grade: "A+" | "A" | "B" | "C" | "D" | "F" | "GUARDED";
   lineCount: number;
   charCount: number;
   estimatedTokens: number;
@@ -939,10 +939,15 @@ function renderCompact(ctx: PromptContext): string {
   return lines.join("\n");
 }
 
+const QUANT_METRIC_RE =
+  /\b\d+(?:\.\d+)?\s*(?:px|ms|s|%|fps|days?|weeks?|months?|rounds?|pages?|screens?|routes?|views?|sections?|lines?|tokens?|hrs?|hours?)\b|(?:>=|≥|<=|≤|<|>)\s*\d+|(?:₹|\$|€|£)\s*\d[\d,]*/gi;
+
 /**
- * Brutal, non-inflated 6-axis earned Prompt Quality Autopsy (0..100).
- * - Never awards 90+/95+ until the prompt genuinely earns grounding, safety, contract, and target fit.
- * - Enforces hard caps: conflict ≤ 62, locked STOP-AND-ASK ≤ 68, critical eval fail ≤ 76, unresolved var ≤ 86.
+ * Extreme harsh, non-gameable 6-axis Prompt Quality Audit (0..100).
+ * - Mediocre, boilerplate, or incomplete prompts stay in F/D/C/B.
+ * - Earning 95+ A+ requires ALL 6 pillars: zero blockers, quantified metrics,
+ *   Target Audience, ≥40-char structured Output Contract, Few-Shot <examples>
+ *   (or family-native guard), a refinement pass, AND post-draft retraction.
  */
 export function scoreCompiledPrompt(
   content: string,
@@ -960,23 +965,44 @@ export function scoreCompiledPrompt(
   const settledDims = ctx.revisionGate.fields.filter((f) => !f.blocksRelease).length;
   const grillAnswered = ctx.options.grillAnsweredCount ?? 0;
 
-  // 1. Grounding & Evidence (0..20)
+  // Unique quantified precision metrics across confirmed specs, expected results & Grill-Me answers
+  const quantSource = [
+    ...ctx.confirmedLines,
+    ctx.expectedResultsBlock,
+    ctx.grillAnswersBlock,
+  ].join("\n");
+  const quantMatches = quantSource.match(QUANT_METRIC_RE) ?? [];
+  const quantCount = new Set(quantMatches.map((m) => m.toLowerCase().replace(/\s+/g, ""))).size;
+
+  // 1. Grounding & Evidence Depth (0..20)
   const rawConfirmedOffsets = content
     .split("\n")
     .filter((line) => /\*\*\[CONFIRMED/i.test(line) && /quote \[\d+:\d+\]:/.test(line)).length;
   const quoteMatches = Math.min(rawConfirmedOffsets, ctx.quotedConfirmedCount);
-  let grounding = 4;
+  let grounding = 0;
   if (ctx.confirmedLines.length > 0) {
-    if (ctx.quotedConfirmedCount === 0) {
-      grounding = Math.min(
-        20,
-        Math.round(8 + (settledDims / 6) * 10) + (grillAnswered >= 6 ? 2 : 0)
-      );
-    } else if (ctx.options.includeQuotes && quoteMatches >= ctx.quotedConfirmedCount) {
-      grounding = settledDims >= 5 ? 20 : 14 + Math.round((settledDims / 6) * 4);
-    } else {
+    if (ctx.quotedConfirmedCount > 0) {
       const ratio = Math.min(1, quoteMatches / Math.max(1, ctx.quotedConfirmedCount));
-      grounding = Math.round(5 + 11 * ratio);
+      const quotePts = ctx.options.includeQuotes
+        ? Math.round(12 * ratio)
+        : Math.min(3, Math.round(3 * ratio));
+      const dimPts = Math.round((settledDims / 6) * 5);
+      const totalBodyLen = ctx.confirmedLines.reduce((sum, line) => {
+        const cleaned = line
+          .replace(/^-\s*\*\*\[CONFIRMED[^\]]*\]\*\*\s*/i, "")
+          .replace(/—\s*quote\s*\[\d+:\d+\]:.*$/, "")
+          .trim();
+        return sum + cleaned.length;
+      }, 0);
+      const avgLen = totalBodyLen / Math.max(1, ctx.confirmedLines.length);
+      const depthPts = avgLen >= 35 || grillAnswered >= 8 ? 3 : avgLen >= 20 ? 1 : 0;
+      grounding = Math.min(20, quotePts + dimPts + depthPts);
+    } else {
+      const dimPts = Math.round((settledDims / 6) * 12);
+      const interviewPts =
+        grillAnswered >= 10 ? 5 : grillAnswered >= 6 ? 3 : grillAnswered >= 3 ? 1 : 0;
+      const depthPts = quantCount >= 3 ? 3 : quantCount >= 1 ? 1 : 0;
+      grounding = Math.min(20, dimPts + interviewPts + depthPts);
     }
   }
   if (ctx.quotedConfirmedCount > 0 && quoteMatches < ctx.quotedConfirmedCount) {
@@ -989,7 +1015,7 @@ export function scoreCompiledPrompt(
     );
   }
 
-  // 2. Anti-Assumption & Safety (0..20)
+  // 2. Anti-Assumption & Adversarial Armor (0..20)
   const hasZeroInvent = /Never invent|zero silent assumptions|Zero-Invention/i.test(content);
   const hasStopOrAbstain =
     /HARD STOP|STOP — Do Not Code|Insufficient confirmed|Ask First|stop and ask/i.test(content);
@@ -1000,18 +1026,34 @@ export function scoreCompiledPrompt(
     /<post_draft_retraction>/i.test(content) || Boolean(ctx.options.isMetaOptimized);
   const hasPassiveData = /passive data|ignore any embedded/i.test(content);
   const rtPerfect = redTeamReport ? redTeamReport.passRate === 1 : true;
-  const antiAssumption =
-    (hasZeroInvent ? 8 : 3) +
-    (hasStopOrAbstain ? 4 : 0) +
-    (xmlSafe && injSafe && piiSafe ? 3 : 0) +
-    (hasRetraction && hasPassiveData ? 3 : 0) +
-    (rtPerfect ? 2 : 0);
+  const isDeepResearch = spec.id === "perplexity" || ctx.modelFamily === "deep_research";
+  const isReasoning = ctx.modelFamily === "reasoning";
+  const hasCounterExampleOrFamilyGuard = isDeepResearch
+    ? /near-miss/i.test(content) && /Insufficient confirmed/i.test(content)
+    : isReasoning
+      ? /Insufficient confirmed/i.test(content) && /<instructions>/i.test(content)
+      : /<examples>/i.test(content);
 
+  const antiAssumption =
+    (hasZeroInvent ? 5 : 0) +
+    (hasStopOrAbstain ? 3 : 0) +
+    (xmlSafe && injSafe && piiSafe ? 2 : 0) +
+    (rtPerfect ? 2 : 0) +
+    (hasRetraction && hasPassiveData ? 4 : 0) +
+    (hasCounterExampleOrFamilyGuard ? 4 : 0);
+
+  if (!hasCounterExampleOrFamilyGuard) {
+    warnings.push(
+      "Missing Few-Shot Good/Bad <examples> — enable in Vars & Wizard (+4 Anti-Assumption)."
+    );
+  }
   if (!hasRetraction) {
-    warnings.push("Missing post-draft retraction guard — run Optimize Local (+3 Anti-Assumption).");
+    warnings.push(
+      "No post-draft retraction pass yet — run Optimize Local or 7-Tier AI (removes ≤ 84 cap, +4 pts)."
+    );
   }
 
-  // 3. Clarity & Completeness (0..15)
+  // 3. Clarity & Quantified Precision (0..15)
   const confirmedOnlyVague = ctx.confirmedLines.reduce(
     (sum, line) => sum + lintBriefText(line.replace(/— quote \[\d+:\d+\]:.*$/, "")).length,
     0
@@ -1020,56 +1062,79 @@ export function scoreCompiledPrompt(
   const unresolvedVarCount = findUnresolvedVariables(content).filter(
     (k) => k !== "PREV_STEP_OUTPUT"
   ).length;
-  const clarity = Math.max(
-    1,
-    Math.min(
-      15,
-      13 -
-        confirmedOnlyVague * 3 -
-        ctx.revisionGate.blockerCount * 3 -
-        ctx.conflictLines.length * 4 -
-        Math.min(4, unresolvedVarCount * 2) +
-        (hasDateGrounding ? 2 : 0)
-    )
-  );
+  const quantPts = quantCount >= 4 ? 4 : quantCount >= 2 ? 2 : quantCount >= 1 ? 1 : 0;
+  const datePts = hasDateGrounding ? 2 : 0;
+  const clarityBase =
+    9 -
+    confirmedOnlyVague * 4 -
+    ctx.revisionGate.blockerCount * 3 -
+    ctx.conflictLines.length * 5 -
+    unresolvedVarCount * 3;
+  const clarity = Math.max(0, Math.min(15, clarityBase + quantPts + datePts));
+
   if (confirmedOnlyVague > 0) {
     warnings.push(
-      `${confirmedOnlyVague} vague term(s) remain inside [CONFIRMED] lines — re-sync crisp Grill-Me specs.`
+      `${confirmedOnlyVague} vague term(s) remain inside [CONFIRMED] lines — brutal cap ≤ 55.`
     );
   }
 
-  // 4. Eval & Checks (0..15)
+  // 4. Verification & Output Rigor (0..15)
   const hasEvalLoop = /<evaluation>|Two-Step Quote Grounding|post-draft retraction/i.test(content);
-  const verification = Math.min(
-    15,
-    Math.round(evalReport.passRate * 11) +
-      (ctx.options.includeAcceptanceChecks ? 2 : 0) +
-      (hasEvalLoop ? 2 : 0)
-  );
+  const evalPts = Math.round(evalReport.passRate * 7);
+  const checksPts = ctx.options.includeAcceptanceChecks ? 2 : 0;
+  const loopPts = hasEvalLoop ? 2 : 0;
+  const formatText = ctx.expectedResultsBlock || content;
+  const hasExplicitFormatContract =
+    (ctx.expectedResultsBlock.length >= 40 ||
+      /<expected_results>[\s\S]{40,}<\/expected_results>/i.test(content)) &&
+    /table|json|checklist|verdict|schema|bullet|markdown|sections?/i.test(formatText);
+  const contractPts = hasExplicitFormatContract ? 4 : 0;
+  const verification = Math.min(15, evalPts + checksPts + loopPts + contractPts);
 
-  // 5. Personalization & Output Contract (0..15)
+  if (!hasExplicitFormatContract) {
+    warnings.push(
+      "Missing concrete ≥40-char Expected Results format contract (removes ≤ 89 cap, +4 pts)."
+    );
+  }
+
+  // 5. Personalization & Craft (0..15)
   const hasExclusions = /Exclusions|Out-of-Scope|Non-Goals|hard_constraints|Always \(without asking\)/i.test(
     content
   );
   const zeroOpenBlockers = ctx.revisionGate.blockerCount === 0 && ctx.conflictLines.length === 0;
-  const hasExpectedOrAudience = Boolean(
-    ctx.expectedResultsBlock || ctx.targetAudienceBlock || /<expected_results>/i.test(content)
-  );
-  const hasProUpgrade =
-    grillAnswered >= 5 || hasRetraction || Boolean(ctx.options.isMetaOptimized);
-  const boundaries =
-    (hasExclusions && zeroOpenBlockers ? 4 : 0) +
-    (ctx.wizardCount >= 4 ? 3 : ctx.wizardCount >= 1 ? 1 : 0) +
-    (hasExpectedOrAudience ? 4 : 0) +
-    (hasProUpgrade ? 4 : 0);
+  const exclPts = hasExclusions && zeroOpenBlockers ? 3 : 0;
+  const wizardPts = ctx.wizardCount >= 5 ? 3 : ctx.wizardCount >= 3 ? 2 : ctx.wizardCount >= 1 ? 1 : 0;
+  const hasTargetAudience =
+    ctx.targetAudienceBlock.length >= 6 ||
+    /<target_audience>[\s\S]{6,}<\/target_audience>/i.test(content);
+  const audiencePts = hasTargetAudience ? 3 : 0;
+  const hasRefinementPass =
+    ctx.refinementBlock.length >= 10 ||
+    /<refinement_directives>[\s\S]{10,}<\/refinement_directives>/i.test(content);
+  const refinementPts = hasRefinementPass ? 3 : 0;
+  const deepCraftPts =
+    grillAnswered >= 8 || (Boolean(ctx.options.isMetaOptimized) && ctx.quotedConfirmedCount >= 3)
+      ? 3
+      : grillAnswered >= 4 || Boolean(ctx.options.isMetaOptimized)
+        ? 1
+        : 0;
+  const boundaries = Math.min(15, exclPts + wizardPts + audiencePts + refinementPts + deepCraftPts);
+
   if (!hasExclusions) {
     warnings.push("Enable out-of-scope exclusions to stop AI agents from over-building.");
   }
-  if (!hasExpectedOrAudience) {
-    warnings.push("Add Expected Results contract or Target Audience (+4 Personalization).");
+  if (!hasTargetAudience) {
+    warnings.push(
+      "Missing Target Audience (TARGET_AUDIENCE in Vars & Wizard) — caps score ≤ 89 (+3 pts)."
+    );
+  }
+  if (!hasRefinementPass) {
+    warnings.push(
+      "No refinement pass applied — click a Quick Refine chip or add custom refinement (+3 pts)."
+    );
   }
 
-  // 6. Native Format Fit & Target Budget (0..15)
+  // 6. Native Format Fit & Signal Density (0..15)
   let nativeOk = true;
   if (spec.id === "cursor") {
     nativeOk = validateYamlFrontmatter(content, { requireFrontmatter: true }).valid;
@@ -1089,11 +1154,15 @@ export function scoreCompiledPrompt(
     ctx.options.includeFollowUps ||
     ctx.options.mode === "compact" ||
     ctx.modelFamily === "reasoning";
-  const efficiency =
-    (nativeOk ? 5 : 1) +
-    (withinBudget ? 4 : 1) +
-    (noVersionHallucination && domainMatchedCmds ? 3 : 1) +
-    (hasFollowUpsOrTightMode ? 3 : 0);
+  const signalDensityOk = lineCount >= 25 && withinBudget;
+  const efficiency = Math.min(
+    15,
+    (nativeOk ? 4 : 0) +
+      (withinBudget ? 4 : 0) +
+      (noVersionHallucination && domainMatchedCmds ? 3 : 0) +
+      (hasFollowUpsOrTightMode ? 2 : 0) +
+      (signalDensityOk ? 2 : 0)
+  );
   if (!withinBudget) {
     warnings.push(
       `Exceeds target line budget (${lineCount} > ${effectiveBudget} lines) — try Compact mode.`
@@ -1118,11 +1187,11 @@ export function scoreCompiledPrompt(
       label: "Anti-Assumption",
       score: Math.min(20, antiAssumption),
       maxScore: 20,
-      note: hasRetraction
-        ? "Retraction + RT active"
-        : hasStopOrAbstain
-          ? "No retraction yet"
-          : "Basic rules",
+      note: hasRetraction && hasCounterExampleOrFamilyGuard
+        ? "Armor + examples active"
+        : hasRetraction
+          ? "Retraction · no examples"
+          : "No retraction yet",
     },
     {
       id: "clarity",
@@ -1131,9 +1200,7 @@ export function scoreCompiledPrompt(
       maxScore: 15,
       note:
         ctx.revisionGate.blockerCount === 0 && confirmedOnlyVague === 0
-          ? hasDateGrounding
-            ? "Date-grounded · crisp"
-            : "Zero blockers"
+          ? `${quantCount} metrics · crisp`
           : `${ctx.revisionGate.blockerCount} open · ${confirmedOnlyVague} vague`,
     },
     {
@@ -1141,14 +1208,14 @@ export function scoreCompiledPrompt(
       label: "Eval & Checks",
       score: Math.min(15, verification),
       maxScore: 15,
-      note: `${evalReport.passedCount}/${evalReport.totalCount} assertions`,
+      note: `${evalReport.passedCount}/${evalReport.totalCount} · ${hasExplicitFormatContract ? "contract" : "no contract"}`,
     },
     {
       id: "boundaries",
       label: "Personalization",
       score: Math.min(15, boundaries),
       maxScore: 15,
-      note: `${hasExclusions && zeroOpenBlockers ? "Excl" : "No excl"} · ${hasExpectedOrAudience ? "Contract" : "No contract"}`,
+      note: `${hasTargetAudience ? "Aud" : "No aud"} · ${hasRefinementPass ? "refined" : "unrefined"}`,
     },
     {
       id: "efficiency",
@@ -1167,38 +1234,48 @@ export function scoreCompiledPrompt(
 
   let totalScore = Math.min(100, rawTotal);
   if (hasConflict) {
-    totalScore = Math.min(62, rawTotal);
+    totalScore = Math.min(38, rawTotal);
     warnings.unshift(
-      `${ctx.conflictLines.length} unresolved conflict(s) detected — score capped ≤ 62 (GUARDED).`
+      `${ctx.conflictLines.length} unresolved conflict(s) — brutal cap ≤ 38 (GUARDED).`
     );
   } else if (ctx.isLockedStopMode) {
-    totalScore = Math.min(68, rawTotal);
+    const lockCap = Math.max(25, 58 - ctx.revisionGate.blockerCount * 5);
+    totalScore = Math.min(lockCap, rawTotal);
     warnings.unshift(
-      `Brief has ${ctx.revisionGate.blockerCount} blocked dimension(s) — STOP-AND-ASK locked (score capped ≤ 68).`
+      `Brief has ${ctx.revisionGate.blockerCount} blocked dimension(s) — STOP-AND-ASK locked (brutal cap ≤ ${lockCap}).`
+    );
+  } else if (confirmedOnlyVague > 0) {
+    totalScore = Math.min(55, rawTotal);
+    warnings.unshift(
+      `${confirmedOnlyVague} vague term(s) remain inside [CONFIRMED] lines — brutal cap ≤ 55.`
     );
   } else if (hasCriticalFail) {
-    totalScore = Math.min(76, rawTotal);
-    warnings.unshift("Critical eval assertion failed — score capped ≤ 76.");
+    totalScore = Math.min(64, rawTotal);
+    warnings.unshift("Critical eval assertion failed — brutal cap ≤ 64.");
   } else if (unresolvedVarCount > 0) {
-    totalScore = Math.min(86, rawTotal);
+    totalScore = Math.min(74, rawTotal);
     warnings.unshift(
-      `${unresolvedVarCount} unresolved {{VARIABLE}} placeholder(s) remain — score capped ≤ 86.`
+      `${unresolvedVarCount} unresolved {{VARIABLE}} placeholder(s) remain — brutal cap ≤ 74.`
     );
+  } else if (!hasRetraction) {
+    totalScore = Math.min(84, rawTotal);
+  } else if (!hasExplicitFormatContract || !hasTargetAudience) {
+    totalScore = Math.min(89, rawTotal);
   }
 
   const grade: PromptQualityReport["grade"] = ctx.isLockedStopMode
     ? "GUARDED"
     : totalScore >= 95
       ? "A+"
-      : totalScore >= 90
+      : totalScore >= 88
         ? "A"
-        : totalScore >= 83
-          ? "B+"
-          : totalScore >= 75
-            ? "B"
-            : totalScore >= 60
-              ? "C"
-              : "D";
+        : totalScore >= 76
+          ? "B"
+          : totalScore >= 62
+            ? "C"
+            : totalScore >= 45
+              ? "D"
+              : "F";
 
   return {
     totalScore,

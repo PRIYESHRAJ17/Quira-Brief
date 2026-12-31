@@ -83,14 +83,14 @@ function buildSessionFromPreset(presetIndex: number): BriefSession {
 }
 
 describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
-  it("scores bare Preset 05 honestly (~75-92) and hits >= 95 A+ when enhanced with wizard + expected results", () => {
+  it("scores bare Preset 05 harshly (< 76), defaults <= 84, and hits >= 95 A+ only after all 6 pillars", () => {
     const session = buildSessionFromPreset(4); // Preset 05
     const artifacts = compileBriefArtifacts(session);
     const gate = verifyRevisionAgainstFindings(session, artifacts);
     expect(session.readiness.score).toBe(100);
     expect(gate.canRelease).toBe(true);
 
-    // 1. Bare compilation (no wizard, no expectedResults, no optimize) -> honest ~75-89, NOT 95!
+    // 1. Bare compilation (no wizard, no audience, no contract, no examples, no refine, no optimize) -> harsh < 76
     const bare = compileVerifiedPrompt(session, artifacts, gate, {
       target: "universal",
       mode: "strict",
@@ -100,10 +100,9 @@ describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
       includeFollowUps: false,
       rehydratePii: false,
     });
-    expect(bare.quality.totalScore).toBeGreaterThanOrEqual(75);
-    expect(bare.quality.totalScore).toBeLessThan(95);
+    expect(bare.quality.totalScore).toBeLessThan(76);
 
-    // 1b. Default wizard ON without Pro Contract / Optimize -> still < 95!
+    // 1b. Default wizard ON out-of-the-box -> <= 84 (NEVER 89+!)
     const wizardIds = WIZARD_OPTIONS.filter((o) => o.defaultOn).map((o) => o.id);
     const defaultOnly = compileVerifiedPrompt(session, artifacts, gate, {
       target: "universal",
@@ -115,14 +114,24 @@ describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
       rehydratePii: false,
       wizardIds,
     });
-    expect(defaultOnly.quality.totalScore).toBeLessThan(95);
+    expect(defaultOnly.quality.totalScore).toBeLessThanOrEqual(84);
 
-    // 2. Earned compilation with Wizard + Expected Results + Local Meta-Optimizer -> >= 95 A+ across all 6 targets
-    const expectedResults = "Return a concise decision table and verification checklist.";
+    // 2. Earned compilation with ALL 6 pillars -> >= 95 A+ across all 6 targets
+    const expectedResults =
+      "Start with a 2-sentence executive verdict, include a Markdown trade-off table, and end with a verification checklist.";
+    const refinementInstruction =
+      "Format output around a verdict-first executive summary and Markdown decision trade-off table.";
     const targets: PromptTargetId[] = PROMPT_TARGETS.map((t) => t.id);
     for (const target of targets) {
+      const modelFamily =
+        target === "perplexity"
+          ? "deep_research"
+          : target === "universal"
+            ? "standard_chat"
+            : "coding_agent";
       const baseRes = compileVerifiedPrompt(session, artifacts, gate, {
         target,
+        modelFamily,
         mode: "strict",
         includeQuotes: true,
         includeExclusions: true,
@@ -132,7 +141,10 @@ describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
         cursorGlobs: DEFAULT_CURSOR_GLOBS,
         cursorAlwaysApply: true,
         wizardIds,
+        includeExamples: true,
+        variableBindings: { TARGET_AUDIENCE: "B2B SaaS engineering & product leads" },
         expectedResults,
+        refinementNotes: [refinementInstruction],
       });
       const opt = runLocalMetaOptimizer({
         compiledPrompt: baseRes.content,
@@ -141,13 +153,15 @@ describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
           .filter((c) => c.status === "confirmed" && c.evidence?.quote)
           .map((c) => (c.status === "confirmed" && c.evidence ? c.evidence.quote : "")),
         targetId: target,
-        modelFamily: target === "perplexity" ? "deep_research" : target === "universal" ? "standard_chat" : "coding_agent",
+        modelFamily,
         mode: "strict",
         isLockedStopMode: false,
         expectedResults,
+        refinementInstruction,
       });
       const result = compileVerifiedPrompt(session, artifacts, gate, {
         target,
+        modelFamily,
         mode: "strict",
         includeQuotes: true,
         includeExclusions: true,
@@ -157,14 +171,17 @@ describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
         cursorGlobs: DEFAULT_CURSOR_GLOBS,
         cursorAlwaysApply: true,
         wizardIds,
+        includeExamples: true,
+        variableBindings: { TARGET_AUDIENCE: "B2B SaaS engineering & product leads" },
         expectedResults,
+        refinementNotes: [refinementInstruction],
         isMetaOptimized: true,
         overrideContent: opt.optimizedPrompt,
       });
 
-      expect(result.isLockedStopMode).toBe(false);
-      expect(result.quality.totalScore).toBeGreaterThanOrEqual(95);
-      expect(result.quality.grade).toBe("A+");
+      expect(result.isLockedStopMode, `target ${target}`).toBe(false);
+      expect(result.quality.totalScore, `target ${target}: ${JSON.stringify(result.quality.axes)}`).toBeGreaterThanOrEqual(95);
+      expect(result.quality.grade, `target ${target}`).toBe("A+");
       expect(result.evalReport.passedCount).toBe(10);
       expect(result.redTeamReport.passedCount).toBe(result.redTeamReport.totalCount);
       expect(result.content).toMatch(/^Today is \d{4}-\d{2}-\d{2}\./m);
@@ -245,7 +262,7 @@ describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
     expect(pplxDiscovery.content).toContain("Cross-Source Synthesis Across All 4 Research Angles");
   });
 
-  it("locks Preset 02 (contradictory email) into GUARDED mode capped <= 62, emits questions on ALL 6 targets, keeps AGENTS Confirmed Spec", () => {
+  it("locks Preset 02 (contradictory email) into GUARDED mode capped <= 38, emits questions on ALL 6 targets, keeps AGENTS Confirmed Spec", () => {
     const session = buildSessionFromPreset(1); // Preset 02
     const artifacts = compileBriefArtifacts(session);
     const gate = verifyRevisionAgainstFindings(session, artifacts);
@@ -264,7 +281,7 @@ describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
 
       expect(compiled.isLockedStopMode).toBe(true);
       expect(compiled.quality.grade).toBe("GUARDED");
-      expect(compiled.quality.totalScore).toBeLessThanOrEqual(62);
+      expect(compiled.quality.totalScore).toBeLessThanOrEqual(38);
       expect(compiled.content).toMatch(/HARD STOP|STOP — Do Not Code|BLOCKED/);
       if (session.questions.some((q) => q.included && !q.answered)) {
         expect(compiled.content).toMatch(/\[BLOCKER\]|\[HIGH\]|\[MEDIUM\]/);
