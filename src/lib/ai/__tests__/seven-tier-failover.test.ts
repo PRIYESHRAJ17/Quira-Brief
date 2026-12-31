@@ -65,8 +65,8 @@ describe("Wave 6 — 7-Tier AI Failover Chain", () => {
     expect(CLOUD_PROVIDER_TIERS.map((t) => `${t.tier}:${t.id}`)).toEqual([
       "1:gemini-3.5-flash-lite",
       "2:gemini-flash-latest",
-      "3:groq:llama-3.3-70b-versatile",
-      "4:openrouter:llama-3.3-70b:free",
+      "3:groq:openai/gpt-oss-120b",
+      "4:openrouter:nemotron-3.5-lightning:free",
       "5:pollinations:openai",
       "6:pollinations:llama",
     ]);
@@ -142,7 +142,7 @@ describe("Wave 6 — 7-Tier AI Failover Chain", () => {
     });
 
     expect(result.engine).toBe("gemini+ts");
-    expect(result.modelUsed).toBe("openrouter:llama-3.3-70b:free");
+    expect(result.modelUsed).toBe("openrouter:nemotron-3.5-lightning:free");
     expect(openRouterHadHeaders).toBe(true);
     expect(calledEndpoints.some((u) => u.includes("api.groq.com"))).toBe(true);
     expect(calledEndpoints.some((u) => u.includes("pollinations.ai"))).toBe(false);
@@ -284,7 +284,7 @@ describe("Wave 6 — 7-Tier AI Failover Chain", () => {
       fetchOverride: mockFetch,
     });
 
-    expect(extraction.modelUsed).toBe("groq:llama-3.3-70b-versatile");
+    expect(extraction.modelUsed).toBe("groq:openai/gpt-oss-120b");
 
     const fw = runDeterministicFirewall(SAMPLE_SRC, extraction.candidateDraft, vagueness, {
       engine: extraction.engine,

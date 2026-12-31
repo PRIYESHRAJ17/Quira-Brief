@@ -4,8 +4,8 @@
  * Exact Chain Order:
  *   Tier 1: gemini-3.5-flash-lite         (Google AI Studio · GEMINI_API_KEY)
  *   Tier 2: gemini-flash-latest           (Google AI Studio · GEMINI_API_KEY)
- *   Tier 3: groq:llama-3.3-70b-versatile  (Groq free tier · optional GROQ_API_KEY)
- *   Tier 4: openrouter:llama-3.3-70b:free (OpenRouter :free · optional OPENROUTER_API_KEY)
+ *   Tier 3: groq:openai/gpt-oss-120b              (Groq free tier · optional GROQ_API_KEY)
+ *   Tier 4: openrouter:nemotron-3.5-lightning:free (OpenRouter :free · optional OPENROUTER_API_KEY)
  *   Tier 5: pollinations:openai           (Keyless public · ONLY when PII Shield is ON)
  *   Tier 6: pollinations:llama            (Keyless alternate · ONLY when PII Shield is ON; short-circuits on 402/429)
  *   Tier 7: local:deterministic-ts        (Unlimited offline pure-TS fallback in <15 ms)
@@ -46,18 +46,18 @@ export const CLOUD_PROVIDER_TIERS: readonly ProviderTierConfig[] = [
   },
   {
     tier: 3,
-    id: "groq:llama-3.3-70b-versatile",
+    id: "groq:openai/gpt-oss-120b",
     provider: "groq",
-    model: "llama-3.3-70b-versatile",
+    model: "openai/gpt-oss-120b",
     timeoutMs: 10_000,
     requiresKey: "GROQ_API_KEY",
     endpoint: "https://api.groq.com/openai/v1/chat/completions",
   },
   {
     tier: 4,
-    id: "openrouter:llama-3.3-70b:free",
+    id: "openrouter:nemotron-3.5-lightning:free",
     provider: "openrouter",
-    model: "meta-llama/llama-3.3-70b-instruct:free",
+    model: "nvidia/nemotron-3.5-lightning:free",
     timeoutMs: 10_000,
     requiresKey: "OPENROUTER_API_KEY",
     endpoint: "https://openrouter.ai/api/v1/chat/completions",
