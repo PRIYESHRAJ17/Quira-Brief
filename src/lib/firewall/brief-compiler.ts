@@ -378,14 +378,59 @@ export function formatQuestionsForChannel(
   questions: ClientQuestion[],
   channel: QuestionChannel,
   projectTitle = "your project",
-  clientName?: string | null
+  clientName?: string | null,
+  confirmedFields?: StrictBriefField[]
 ): string {
   const active = questions.filter((q) => q.included && !q.answered);
-  if (active.length === 0) {
-    return "All key scope questions are confirmed — ready to kick off!";
-  }
-
   const safeName = clientName?.trim() ? clientName.trim() : "";
+
+  if (active.length === 0) {
+    const excludedOpen = questions.filter((q) => !q.included && !q.answered);
+    if (excludedOpen.length > 0) {
+      const hint = `No open questions are selected for this message (${excludedOpen.length} excluded). Re-check any item above to include it.`;
+      if (channel === "email") {
+        return `Subject: Scope follow-up for ${projectTitle}\n\n${safeName ? `Hi ${safeName},` : "Hi team,"}\n\n${hint}`;
+      }
+      if (channel === "markdown") {
+        return `### Scope Follow-Up — ${projectTitle}\n\n_${hint}_`;
+      }
+      return hint;
+    }
+
+    const confirmedLines = (confirmedFields ?? [])
+      .filter((f) => !f.isLockedTbc && f.value.trim().length > 0)
+      .map((f) => ({
+        label: f.label,
+        value: humanizePiiTokens(f.value.replace(/\s+/g, " ").trim()),
+      }));
+
+    if (channel === "whatsapp") {
+      const greet = safeName ? `Hey ${safeName}!` : "Hey!";
+      if (confirmedLines.length === 0) {
+        return `${greet} All key scope questions for ${projectTitle} are confirmed — ready to kick off!`;
+      }
+      const bullets = confirmedLines.map((l) => `✓ *${l.label}:* ${l.value}`).join("\n");
+      return `${greet} All key scope questions for ${projectTitle} are confirmed. Quick kickoff summary:\n\n${bullets}\n\nReply "Confirmed" to lock this and begin!`;
+    }
+
+    if (channel === "email") {
+      const salutation = safeName ? `Hi ${safeName},` : "Hi team,";
+      const subject = `Subject: Scope confirmed & kickoff summary — ${projectTitle}`;
+      if (confirmedLines.length === 0) {
+        return `${subject}\n\n${salutation}\n\nAll key scope questions for ${projectTitle} are now confirmed and we're ready to kick off.\n\nBest regards,\nThe Delivery Team`;
+      }
+      const bullets = confirmedLines.map((l) => `- ${l.label}: ${l.value}`).join("\n");
+      return `${subject}\n\n${salutation}\n\nAll key scope questions for ${projectTitle} are now confirmed. Here is our finalized kickoff summary:\n\n${bullets}\n\nPlease reply if anything needs adjustment before we begin work.\n\nBest regards,\nThe Delivery Team`;
+    }
+
+    // Markdown kickoff summary
+    const mdHeader = `### Scope Confirmed — ${projectTitle}\n\nAll key scope questions are confirmed — ready to kick off!`;
+    if (confirmedLines.length === 0) {
+      return mdHeader;
+    }
+    const mdBullets = confirmedLines.map((l) => `- **${l.label}:** ${l.value}`).join("\n");
+    return `${mdHeader}\n\n${mdBullets}`;
+  }
 
   if (channel === "whatsapp") {
     const greet = safeName ? `Hey ${safeName}!` : "Hey!";

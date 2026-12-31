@@ -53,12 +53,18 @@ export function QuestionsTab({
   const clientName = useMemo(() => extractClientNameFromSession(session), [session]);
 
   const composedMessage = useMemo(() => {
-    const rawMsg = formatQuestionsForChannel(session.questions, channel, session.title, clientName);
+    const rawMsg = formatQuestionsForChannel(
+      session.questions,
+      channel,
+      session.title,
+      clientName,
+      artifacts.briefFields
+    );
     if (rehydratePreview && session.piiMap.length > 0) {
       return rehydrateText(rawMsg, session.piiMap);
     }
     return rawMsg;
-  }, [session.questions, session.title, session.piiMap, channel, rehydratePreview, clientName]);
+  }, [session.questions, session.title, session.piiMap, channel, rehydratePreview, clientName, artifacts.briefFields]);
 
   const handleCopy = async () => {
     try {
