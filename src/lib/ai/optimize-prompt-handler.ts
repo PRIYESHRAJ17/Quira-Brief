@@ -234,6 +234,7 @@ export async function handleOptimizePromptPost(
       verifiedQuotes: maskedQuotes,
       isLockedStopMode: req.isLockedStopMode,
       mode: req.mode,
+      includeFollowUps: req.includeFollowUps,
     });
 
     if (verified.status === "rejected_hallucination") {

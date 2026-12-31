@@ -6,6 +6,7 @@ import {
   formatBriefAsMarkdown,
   humanizePiiTokens,
   lintBriefText,
+  maskPii,
   openPrintableBrief,
   rehydrateText,
   type BriefDimension,
@@ -91,6 +92,32 @@ export function StrictBriefTab({
     clientSafe && session.piiMap.length > 0
       ? rehydrateText(raw, session.piiMap, { includeSecrets: false })
       : humanizePiiTokens(raw);
+
+  // Preserve original internal tokens ([EMAIL_1], [PHONE_1], ...) when user edits a humanized
+  // or client-safe rehydrated textarea so editing never corrupts piiMap references or leaks raw emails.
+  const normalizeEditedFieldText = (nextVal: string): string => {
+    let normalized = nextVal;
+    for (const entry of session.piiMap) {
+      if (entry.kind === "SECRET") continue;
+      if (entry.original && normalized.includes(entry.original)) {
+        normalized = normalized.split(entry.original).join(entry.token);
+      }
+    }
+    const kindLabels: Array<[RegExp, "EMAIL" | "PHONE" | "URL" | "SECRET"]> = [
+      [/\[Client Contact\]/g, "EMAIL"],
+      [/\[Client Phone\]/g, "PHONE"],
+      [/\[Client Link\]/g, "URL"],
+      [/\[REDACTED SECRET\]/g, "SECRET"],
+    ];
+    for (const [rx, kind] of kindLabels) {
+      const entriesOfKind = session.piiMap.filter((e) => e.kind === kind);
+      if (entriesOfKind.length === 1) {
+        normalized = normalized.replace(rx, entriesOfKind[0]!.token);
+      }
+    }
+    // Always re-mask any newly typed raw secrets or PII before storing into briefEdits
+    return maskPii(normalized).maskedText;
+  };
 
   const handleCopy = async () => {
     let md = formatBriefAsMarkdown(session, artifacts, clientSafe);
@@ -285,7 +312,7 @@ export function StrictBriefTab({
               <textarea
                 rows={2}
                 value={formatFieldText(field.value)}
-                onChange={(e) => onEditField(field.dim, e.target.value)}
+                onChange={(e) => onEditField(field.dim, normalizeEditedFieldText(e.target.value))}
                 aria-label={`${field.label} brief field`}
                 className={`w-full resize-y border p-3 font-sans text-[13px] leading-relaxed outline-none transition-colors ${
                   lintWarnings.length > 0

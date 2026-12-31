@@ -244,11 +244,13 @@ export function runDeterministicFirewall(
       continue;
     }
 
-    // Claim-anchor consistency guard: if a confirmed claim title cites a concrete value
+    // Claim-anchor consistency guard: if a confirmed claim title OR statement cites a concrete value
     // (date, currency budget, page count), the anchored quote MUST actually contain that value!
     if (cand.status === "confirmed") {
-      const titleValues = Array.from(cand.title.matchAll(CLAIMED_VALUE_RE)).map((m) => m[0]);
-      const mismatchedVal = titleValues.find(
+      const claimedValues = Array.from(
+        `${cand.title}\n${cand.statement}`.matchAll(CLAIMED_VALUE_RE)
+      ).map((m) => m[0]);
+      const mismatchedVal = claimedValues.find(
         (val) => !matched!.quote.toLowerCase().includes(val.toLowerCase())
       );
       if (mismatchedVal) {

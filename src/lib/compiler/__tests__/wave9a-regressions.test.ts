@@ -18,6 +18,7 @@ import {
 } from "@/lib/compiler";
 import {
   buildHeuristicDraft,
+  buildPrintableBriefHtml,
   compileBriefArtifacts,
   computeReadiness,
   formatChecklistAsMarkdown,
@@ -464,7 +465,237 @@ describe("Wave 9A · P0 Regression Suite", () => {
           compiled.evalReport.assertions.find((a) => a.id === "pii_clean")?.passed,
           `target ${target.id} pii_clean`
         ).toBe(true);
+        expect(
+          compiled.evalReport.assertions.find((a) => a.id === "quote_traceable")?.passed,
+          `target ${target.id} quote_traceable`
+        ).toBe(true);
       }
+
+      // Printable internal audit brief must also humanize [EMAIL_1] -> [Client Contact]
+      const printHtml = buildPrintableBriefHtml(session, artifacts, gate, { clientSafe: false });
+      expect(printHtml).not.toContain("[EMAIL_1]");
+      expect(printHtml).not.toContain("hello@kestrel.example");
+      expect(printHtml).toContain("[Client Contact]");
+    });
+  });
+
+  describe("4. Deep audit fixes — offset preservation, fake quote defense, backtick bypass & statement anchor guard", () => {
+    it("optimizes Preset 05 locally with offset-preserving masked input (never falsely rejects [382:491], [506:591], [612:756])", () => {
+      const session = makeSession(JUDGE_PRESETS[4]!.text, "w9a-p5-opt-offset");
+      const artifacts = compileBriefArtifacts(session);
+      const gate = verifyRevisionAgainstFindings(session, artifacts);
+      const compiledRaw = compileVerifiedPrompt(session, artifacts, gate, {
+        target: "universal",
+        mode: "strict",
+        includeQuotes: true,
+        includeExclusions: true,
+        includeAcceptanceChecks: true,
+        includeFollowUps: true,
+        rehydratePii: false,
+        humanizePii: false,
+      });
+      const verifiedQuotes = session.claims
+        .filter(
+          (c): c is Extract<typeof c, { status: "confirmed"; provenance: "quote" }> =>
+            c.status === "confirmed" && c.provenance === "quote"
+        )
+        .map((c) => c.evidence.quote);
+
+      const res = runLocalMetaOptimizer({
+        compiledPrompt: compiledRaw.content,
+        rawSource: session.maskedSource,
+        verifiedQuotes,
+        targetId: "universal",
+        modelFamily: "standard_chat",
+        mode: "strict",
+        isLockedStopMode: false,
+      });
+      expect(res.verifierStatus).toBe("verified");
+      expect(res.violations).toEqual([]);
+
+      const displayText = humanizePiiTokens(res.optimizedPrompt);
+      expect(displayText).not.toContain("[EMAIL_1]");
+      expect(displayText).toContain("[Client Contact]");
+      const evalRep = runPromptEval({
+        content: displayText,
+        session,
+        targetId: "universal",
+        lineBudget: 180,
+        isLockedStopMode: false,
+        rehydratePii: false,
+      });
+      expect(evalRep.assertions.find((a) => a.id === "quote_traceable")?.passed).toBe(true);
+      expect(evalRep.assertions.find((a) => a.id === "pii_clean")?.passed).toBe(true);
+    });
+
+    it("rejects fabricated `- quote [0:10]: \"fake\"` bullets in quote_traceable eval and Grounding score", () => {
+      const session = makeSession(JUDGE_PRESETS[4]!.text, "w9a-fake-bullets");
+      const artifacts = compileBriefArtifacts(session);
+      const gate = verifyRevisionAgainstFindings(session, artifacts);
+      const fakePrompt = [
+        "Today is 2026-12-31.",
+        "<verified_quotes>",
+        '- quote [0:10]: "totally fake quote 1"',
+        '- quote [11:20]: "totally fake quote 2"',
+        '- quote [21:30]: "totally fake quote 3"',
+        '- quote [31:40]: "totally fake quote 4"',
+        '- quote [41:50]: "totally fake quote 5"',
+        '- quote [51:60]: "totally fake quote 6"',
+        "</verified_quotes>",
+        "Never invent dates.",
+      ].join("\n");
+
+      const report = runPromptEval({
+        content: fakePrompt,
+        session,
+        targetId: "universal",
+        lineBudget: 180,
+        isLockedStopMode: false,
+        rehydratePii: false,
+      });
+      const qt = report.assertions.find((a) => a.id === "quote_traceable");
+      expect(qt?.passed).toBe(false);
+      expect(qt?.detail).toContain("0/");
+
+      const scored = compileVerifiedPrompt(session, artifacts, gate, {
+        target: "universal",
+        mode: "strict",
+        includeQuotes: true,
+        includeExclusions: true,
+        includeAcceptanceChecks: true,
+        includeFollowUps: true,
+        rehydratePii: false,
+        overrideContent: fakePrompt,
+      });
+      expect(scored.quality.axes.find((a) => a.id === "grounding")?.note).toContain("0/");
+    });
+
+    it("catches backtick-wrapped fabricated quotes alongside real verified quotes", () => {
+      const res = verifyOptimizedPrompt({
+        originalPrompt:
+          'Today is 2026-12-31.\n- **[CONFIRMED]** Scope: 4 named pages — quote [0:13]: "4 named pages"',
+        candidatePrompt: [
+          "Today is 2026-12-31.",
+          '- quote [0:13]: "4 named pages"',
+          '- `quote [0:22]: "free mobile app by tmr"`',
+        ].join("\n"),
+        rawSource: "4 named pages — Home, Services, Case Studies, Contact.",
+        verifiedQuotes: ["4 named pages"],
+        isLockedStopMode: false,
+      });
+      expect(res.droppedQuotesCount).toBe(1);
+      expect(res.status).not.toBe("verified");
+      expect(res.prompt).not.toContain("free mobile app by tmr");
+    });
+
+    it("firewall claim-anchor consistency guard catches mismatched values cited only in statement (not title)", () => {
+      const PAYLOAD_A = [
+        "<user_request>",
+        "Build a Node.js 22 Stripe webhook listener service.",
+        "Target launch date: May 15, 2027.",
+        "Sarah owns API credentials and staging environment.",
+        "</user_request>",
+      ].join("\n");
+      const badDraft: CandidateDraft = {
+        title: "Webhook",
+        detectedDomain: "Web App",
+        claims: [
+          {
+            dim: "timeline",
+            status: "confirmed",
+            title: "Launch timeline confirmed",
+            statement: "Target launch date is May 15, 2027",
+            partial: false,
+            quote: "Sarah owns API credentials and staging environment.",
+            vagueTerms: [],
+            builderReads: "",
+            clientMayExpect: "",
+            reworkRisk: "",
+          },
+        ],
+        conflicts: [],
+        questions: [],
+      };
+      const fw = runDeterministicFirewall(PAYLOAD_A, badDraft, [], {
+        engine: "heuristic",
+        piiMaskedTokens: 0,
+        stageTimingsMs: { stage1PreScan: 1, stage2aMiner: 0, stage2bSkeptic: 0, stage3Firewall: 1, total: 2 },
+      });
+      const tl = fw.claims.find(
+        (c): c is Extract<typeof c, { status: "confirmed"; provenance: "quote" }> =>
+          c.dim === "timeline" && c.status === "confirmed" && c.provenance === "quote"
+      );
+      expect(tl?.evidence.quote).toContain("May 15, 2027");
+      expect(tl?.evidence.quote).not.toContain("Sarah owns");
+    });
+
+    it("server /api/optimize-prompt honors includeFollowUps and rejects dropped follow-up prompts", async () => {
+      const session = makeSession(JUDGE_PRESETS[4]!.text, "w9a-api-fu");
+      const artifacts = compileBriefArtifacts(session);
+      const gate = verifyRevisionAgainstFindings(session, artifacts);
+      const compiled = compileVerifiedPrompt(session, artifacts, gate, {
+        target: "universal",
+        mode: "strict",
+        includeQuotes: true,
+        includeExclusions: true,
+        includeAcceptanceChecks: true,
+        includeFollowUps: true,
+        rehydratePii: false,
+      });
+      const withoutFollowUps = compiled.content.replace(
+        /##\s*Chain\s*&\s*Drill\s*Follow-Up\s*Prompts[\s\S]*$/i,
+        ""
+      );
+
+      const res = await handleOptimizePromptPost(
+        new Request("http://localhost:3000/api/optimize-prompt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-forwarded-for": "10.9.9.2" },
+          body: JSON.stringify({
+            compiledPrompt: compiled.content,
+            rawSource: session.maskedSource,
+            verifiedQuotes: session.claims
+              .filter(
+                (c): c is Extract<typeof c, { status: "confirmed"; provenance: "quote" }> =>
+                  c.status === "confirmed" && c.provenance === "quote"
+              )
+              .map((c) => c.evidence.quote),
+            targetId: "universal",
+            modelFamily: "standard_chat",
+            mode: "strict",
+            isLockedStopMode: false,
+            includeFollowUps: true,
+            piiShieldEnabled: true,
+            forceLocal: false,
+          }),
+        }),
+        {
+          providerKeysOverride: { GEMINI_API_KEY: "test-key" },
+          tiersOverride: [
+            {
+              tier: 1,
+              id: "gemini-3.5-flash-lite",
+              provider: "gemini",
+              model: "gemini-3.5-flash-lite",
+              timeoutMs: 5000,
+              requiresKey: "GEMINI_API_KEY",
+            },
+          ],
+          geminiGenerateJsonOverride: async () =>
+            JSON.stringify({
+              optimizedPrompt: withoutFollowUps,
+              changelog: ["Removed follow-ups"],
+              warnings: [],
+              preservedQuoteCount: 6,
+            }),
+        }
+      );
+
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as OptimizePromptResponse;
+      expect(json.engine).toBe("local");
+      expect(json.verifierStatus).toBe("rejected_hallucination");
+      expect(json.violations.join(" ")).toContain("Follow-Up");
     });
   });
 });

@@ -991,22 +991,29 @@ export function scoreCompiledPrompt(
   const quantCount = new Set(quantMatches.map((m) => m.toLowerCase().replace(/\s+/g, ""))).size;
 
   // 1. Grounding & Evidence Depth (0..20)
-  // Support both inline `**[CONFIRMED]** ... quote [s:e]:` AND reformatted `<verified_quotes>` / `- quote [s:e]:` lines
+  // Support both inline `**[CONFIRMED]** ... quote [s:e]:` AND reformatted `<verified_quotes>` / `- quote [s:e]:` lines.
+  // Strictly validate against real confirmed claim offsets so fabricated `[0:10]` bullets never earn Grounding points.
+  const confirmedOffsetSet = new Set<string>();
+  for (const c of session.claims) {
+    if (c.status === "confirmed" && c.provenance === "quote" && c.evidence) {
+      confirmedOffsetSet.add(`${c.evidence.start}:${c.evidence.end}`);
+    }
+  }
   const matchedQuoteOffsets = new Set<string>();
   const verifiedQuoteBlocks = Array.from(
     content.matchAll(/<verified_quotes>([\s\S]*?)<\/verified_quotes>/gi)
   ).map((m) => m[1] ?? "");
   for (const block of verifiedQuoteBlocks) {
-    for (const m of block.matchAll(/quote\s*\[(\d+:\d+)\]/gi)) {
-      if (m[1]) matchedQuoteOffsets.add(m[1]);
+    for (const m of block.matchAll(/\bquote\s*\[(\d+:\d+)\]/gi)) {
+      if (m[1] && confirmedOffsetSet.has(m[1])) matchedQuoteOffsets.add(m[1]);
     }
   }
   for (const line of content.split("\n")) {
     const isConfirmedLine = /\*\*\[CONFIRMED/i.test(line);
-    const isStandaloneBullet = /^\s*[-*•]\s*quote\s*\[\d+:\d+\]\s*:/i.test(line);
+    const isStandaloneBullet = /^\s*[-*•]\s*`?quote\s*\[\d+:\d+\]\s*:/i.test(line);
     if (!isConfirmedLine && !isStandaloneBullet) continue;
-    for (const m of line.matchAll(/quote\s*\[(\d+:\d+)\]/gi)) {
-      if (m[1]) matchedQuoteOffsets.add(m[1]);
+    for (const m of line.matchAll(/\bquote\s*\[(\d+:\d+)\]/gi)) {
+      if (m[1] && confirmedOffsetSet.has(m[1])) matchedQuoteOffsets.add(m[1]);
     }
   }
   const quoteMatches = Math.min(matchedQuoteOffsets.size, ctx.quotedConfirmedCount);

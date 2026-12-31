@@ -15,6 +15,7 @@ export const MetaOptimizeRequestSchema = z
       .default("standard_chat"),
     mode: z.enum(["strict", "discovery", "compact"]).default("strict"),
     isLockedStopMode: z.boolean().default(false),
+    includeFollowUps: z.boolean().optional(),
     piiShieldEnabled: z.boolean().default(true),
     expectedResults: z.string().max(2_000).default(""),
     refinementInstruction: z.string().max(1_200).default(""),
@@ -149,9 +150,9 @@ export function verifyOptimizedPrompt(params: {
   let droppedQuotesCount = 0;
 
   // 2. Verify every cited `quote [s:e]: "..."` span verbatim via matchVerbatimSpan
-  //    Matches `— quote [s:e]: "..."`, `- quote [s:e]: "..."`, and standalone `quote [s:e]: "..."`
-  const quoteCiteRegex = /(^|[\s—–\-*•])quote\s*\[\d+:\d+\]:\s*"([^"]+)"/gi;
-  const scrubbed = prompt.replace(quoteCiteRegex, (fullMatch, prefix: string, quotedText: string) => {
+  //    Matches inline, bullet, backtick-wrapped, or standalone `quote [s:e]: "..."`
+  const quoteCiteRegex = /\bquote\s*\[\d+:\d+\]:\s*"([^"]+)"/gi;
+  const scrubbed = prompt.replace(quoteCiteRegex, (fullMatch, quotedText: string) => {
     const cleanQ = quotedText.trim();
     if (META_LITERAL_ALLOWLIST.has(cleanQ.toLowerCase())) {
       return fullMatch;
@@ -159,12 +160,12 @@ export function verifyOptimizedPrompt(params: {
     const hit = matchVerbatimSpan(params.rawSource, cleanQ);
     if (hit) {
       verifiedQuotesCount++;
-      return `${prefix}quote [${hit.start}:${hit.end}]: "${hit.quote.replace(/[\r\n]+/g, " ")}"`;
+      return `quote [${hit.start}:${hit.end}]: "${hit.quote.replace(/[\r\n]+/g, " ")}"`;
     }
     droppedQuotesCount++;
     repaired = true;
     violations.push(`Removed fabricated/unverifiable quote citation: "${cleanQ.slice(0, 60)}"`);
-    return `${prefix}[removed unverified quote]`;
+    return `[removed unverified quote]`;
   });
   prompt = scrubbed;
 
@@ -242,11 +243,13 @@ export function verifyOptimizedPrompt(params: {
   }
 
   // 3e. Preserve follow-ups when present in original or explicitly enabled
-  const origHasFollowUps = /##\s*Chain\s*&\s*Drill\s*Follow-Up\s*Prompts/i.test(
+  const origHasFollowUps = /##\s*Chain\s*&\s*Drill\s*Follow-Up\s*Prompts|<follow_up_prompts>|##\s*Follow-Up\s*Prompts/i.test(
     params.originalPrompt
   );
-  if ((origHasFollowUps || params.includeFollowUps) && origHasFollowUps) {
-    const candHasFollowUps = /Follow-Up\s*Prompts|Chain\s*&\s*Drill/i.test(prompt);
+  if (origHasFollowUps || params.includeFollowUps) {
+    const candHasFollowUps = /Follow-Up\s*Prompts|Chain\s*&\s*Drill|<follow_up_prompts>/i.test(
+      prompt
+    );
     if (!candHasFollowUps) {
       semanticRejections.push("Optimizer deleted Follow-Up Prompts section.");
     }

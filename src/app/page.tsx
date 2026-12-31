@@ -251,7 +251,7 @@ export default function HomePage() {
                             aria-selected={active}
                             title={`${tab.num} ${tab.label}`}
                             onClick={() => wb.setActiveTab(tab.id)}
-                            className={`relative -mb-[1px] inline-flex shrink-0 items-center gap-1 border-b-2 px-2.5 py-2.5 font-mono text-[10px] uppercase tracking-[0.02em] whitespace-nowrap transition-colors sm:gap-1.5 sm:px-3 sm:py-3 sm:text-[10.5px] xl:px-3 xl:text-[10.5px] ${
+                            className={`relative -mb-[1px] inline-flex shrink-0 items-center gap-1 border-b-2 px-2 py-2.5 font-mono text-[9.5px] uppercase tracking-[0.015em] whitespace-nowrap transition-colors sm:gap-1.5 sm:px-2.5 sm:py-3 sm:text-[10px] lg:px-2 lg:text-[9.5px] xl:px-3 xl:text-[10.5px] xl:tracking-[0.02em] ${
                               active
                                 ? "border-[var(--acc)] bg-[var(--paper)] font-semibold text-[var(--ink)]"
                                 : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"

@@ -29,6 +29,7 @@ import {
   runLocalMetaOptimizer,
   runPromptEval,
   scrubVaguePhrases,
+  verifyOptimizedPrompt,
   type GrillAnswerMap,
   type GrillQuestion,
   type PromptCompileMode,
@@ -44,6 +45,7 @@ import {
   ensureVersions,
   humanizePiiTokens,
   maskPii,
+  rehydrateText,
   verifyRevisionAgainstFindings,
   type BriefDimension,
   type BriefSession,
@@ -454,6 +456,62 @@ export function PromptPackTab({
     ]
   );
 
+  // Offset-preserving masked prompt (keeps `[EMAIL_1]` matching `session.maskedSource` 1:1
+  // so verifier character-offset checks never shift when humanizing `[EMAIL_1]` → `[Client Contact]`).
+  const compiledForOptimizer = useMemo(
+    () =>
+      compileVerifiedPrompt(session, artifacts, revisionGate, {
+        target,
+        mode,
+        modelFamily,
+        includeQuotes,
+        includeExclusions,
+        includeAcceptanceChecks,
+        includeFollowUps,
+        rehydratePii: false,
+        humanizePii: false,
+        cursorGlobs,
+        cursorAlwaysApply,
+        variableBindings,
+        wizardIds,
+        includeExamples,
+        expectedResults,
+        refinementNotes,
+        grillAnswersBlock: grillSummary.block,
+        grillGoalOverride,
+        grillAnsweredCount: grillSummary.answeredCount,
+        grillTotalCount: grillSummary.totalCount,
+      }),
+    [
+      session,
+      artifacts,
+      revisionGate,
+      target,
+      mode,
+      modelFamily,
+      includeQuotes,
+      includeExclusions,
+      includeAcceptanceChecks,
+      includeFollowUps,
+      cursorGlobs,
+      cursorAlwaysApply,
+      variableBindings,
+      wizardIds,
+      includeExamples,
+      expectedResults,
+      refinementNotes,
+      grillSummary.block,
+      grillSummary.answeredCount,
+      grillSummary.totalCount,
+      grillGoalOverride,
+    ]
+  );
+
+  const formatDisplayPrompt = (raw: string): string =>
+    rehydratePii && session.piiMap.length > 0
+      ? rehydrateText(raw, session.piiMap, { includeSecrets: false })
+      : humanizePiiTokens(raw);
+
   const naivePrompt = useMemo(() => buildNaiveRequestPrompt(session), [session]);
 
   const naiveEval = useMemo(
@@ -497,9 +555,15 @@ export function PromptPackTab({
         optimizedState.cacheKey.startsWith(`${optimizeCacheKey}:`))
   );
 
+  const displayOptimizedPrompt = useMemo(
+    () => (optimizedState ? formatDisplayPrompt(optimizedState.prompt) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [optimizedState, rehydratePii, session.piiMap]
+  );
+
   const activeDisplayedPrompt =
-    showOptimizedOutput && isOptimizedFresh && optimizedState
-      ? optimizedState.prompt
+    showOptimizedOutput && isOptimizedFresh && displayOptimizedPrompt
+      ? displayOptimizedPrompt
       : compiled.content;
 
   const displayedEval = useMemo(() => {
@@ -696,16 +760,15 @@ export function PromptPackTab({
       grillAnsweredCount: grillSummary.answeredCount,
       grillTotalCount: grillSummary.totalCount,
       isMetaOptimized: true,
-      overrideContent: candidateText,
+      overrideContent: formatDisplayPrompt(candidateText),
     }).quality.totalScore;
 
-  const sanitizeForOptimizer = (text: string): string =>
-    !rehydratePii ? humanizePiiTokens(maskPii(text).maskedText) : maskPii(text).maskedText;
+  const sanitizeForOptimizer = (text: string): string => maskPii(text).maskedText;
 
   const handleOptimizeLocal = (customRefinement?: string) => {
     const refText = customRefinement ?? refinementNotes.join("; ");
     const res = runLocalMetaOptimizer({
-      compiledPrompt: sanitizeForOptimizer(compiled.content),
+      compiledPrompt: sanitizeForOptimizer(compiledForOptimizer.content),
       rawSource: sanitizeForOptimizer(session.maskedSource),
       verifiedQuotes: verifiedQuotes.map((q) => sanitizeForOptimizer(q)),
       targetId: target,
@@ -746,29 +809,49 @@ export function PromptPackTab({
     const keyWithRef = `${optimizeCacheKey}:${hashString(refText)}`;
     const cached = readOptCache(keyWithRef);
     if (cached && cached.engine === "cloud") {
-      setOptimizedState({
-        ...cached,
-        estimatedScore: scoreOptimizedText(cached.prompt),
-        fromCache: true,
+      // Re-verify cached output client-side in case verifier rules tightened since caching
+      const clientCheck = verifyOptimizedPrompt({
+        originalPrompt: sanitizeForOptimizer(compiledForOptimizer.content),
+        candidatePrompt: cached.prompt,
+        rawSource: sanitizeForOptimizer(session.maskedSource),
+        verifiedQuotes: verifiedQuotes.map((q) => sanitizeForOptimizer(q)),
+        isLockedStopMode: compiled.isLockedStopMode,
+        mode,
+        includeFollowUps,
       });
-      setShowOptimizedOutput(true);
-      onNotify("Loaded AI-optimized prompt from session cache (0 quota spent)");
-      return;
+      if (clientCheck.status !== "rejected_hallucination") {
+        setOptimizedState({
+          ...cached,
+          prompt: clientCheck.prompt,
+          verifierStatus: clientCheck.status,
+          violations: clientCheck.violations,
+          estimatedScore: scoreOptimizedText(clientCheck.prompt),
+          fromCache: true,
+        });
+        setShowOptimizedOutput(true);
+        onNotify("Loaded AI-optimized prompt from session cache (0 quota spent)");
+        return;
+      }
     }
 
     setIsOptimizing(true);
     try {
+      const optOriginalPrompt = sanitizeForOptimizer(compiledForOptimizer.content);
+      const optRawSource = sanitizeForOptimizer(session.maskedSource);
+      const optVerifiedQuotes = verifiedQuotes.map((q) => sanitizeForOptimizer(q));
+
       const resp = await fetch("/api/optimize-prompt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          compiledPrompt: sanitizeForOptimizer(compiled.content),
-          rawSource: sanitizeForOptimizer(session.maskedSource),
-          verifiedQuotes: verifiedQuotes.map((q) => sanitizeForOptimizer(q)),
+          compiledPrompt: optOriginalPrompt,
+          rawSource: optRawSource,
+          verifiedQuotes: optVerifiedQuotes,
           targetId: target,
           modelFamily,
           mode,
           isLockedStopMode: compiled.isLockedStopMode,
+          includeFollowUps,
           piiShieldEnabled: session.piiShieldEnabled,
           expectedResults: maskPii(expectedResults).maskedText,
           refinementInstruction: maskPii(refText).maskedText,
@@ -780,28 +863,52 @@ export function PromptPackTab({
         throw new Error(errBody?.error ?? `HTTP ${resp.status}`);
       }
       const data = (await resp.json()) as OptimizePromptResponse;
-      const honestScore = scoreOptimizedText(data.optimizedPrompt);
+
+      // Client-side defense-in-depth verifier: enforce identical hard semantic preservation checks
+      const clientCheck = verifyOptimizedPrompt({
+        originalPrompt: optOriginalPrompt,
+        candidatePrompt: data.optimizedPrompt,
+        rawSource: optRawSource,
+        verifiedQuotes: optVerifiedQuotes,
+        isLockedStopMode: compiled.isLockedStopMode,
+        mode,
+        includeFollowUps,
+      });
+      const rejectedByClient = clientCheck.status === "rejected_hallucination";
+      const finalPrompt = rejectedByClient ? optOriginalPrompt : clientCheck.prompt;
+      const finalEngine = rejectedByClient ? "local" : data.engine;
+      const finalStatus = rejectedByClient ? "rejected_hallucination" : data.verifierStatus;
+      const finalViolations = rejectedByClient
+        ? [...data.violations, ...clientCheck.violations]
+        : [...new Set([...data.violations, ...clientCheck.violations])];
+      const honestScore = scoreOptimizedText(finalPrompt);
       const entry: CachedOptimizedPromptState = {
         cacheKey: keyWithRef,
-        prompt: data.optimizedPrompt,
-        engine: data.engine,
-        modelUsed: data.modelUsed,
-        verifierStatus: data.verifierStatus,
-        violations: data.violations,
-        changelog: data.changelog,
+        prompt: finalPrompt,
+        engine: finalEngine,
+        modelUsed: rejectedByClient ? "local:client-verifier-guard" : data.modelUsed,
+        verifierStatus: finalStatus,
+        violations: finalViolations,
+        changelog: rejectedByClient
+          ? ["Client verifier rejected gutted cloud output — preserved original compiled prompt."]
+          : data.changelog,
         // Always compute score deterministically via scoreCompiledPrompt — never trust LLM self-rating
         estimatedScore: honestScore,
         createdAt: new Date().toISOString(),
-        fallbackReason: data.fallbackReason,
+        fallbackReason: rejectedByClient
+          ? "Cloud response failed client-side semantic preservation checks."
+          : data.fallbackReason,
         fromCache: false,
       };
-      writeOptCache({ ...entry, fromCache: true });
+      if (finalEngine === "cloud") {
+        writeOptCache({ ...entry, fromCache: true });
+      }
       setOptimizedState(entry);
       setShowOptimizedOutput(true);
       onNotify(
-        data.engine === "cloud"
-          ? `Verified AI optimize (${data.modelUsed ?? "cloud"} · ${data.verifierStatus})`
-          : `Local optimizer fallback (${data.verifierStatus})`
+        finalEngine === "cloud"
+          ? `Verified AI optimize (${data.modelUsed ?? "cloud"} · ${finalStatus})`
+          : `Local optimizer fallback (${finalStatus})`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Cloud optimizer unavailable";
@@ -910,6 +1017,7 @@ export function PromptPackTab({
       includeAcceptanceChecks,
       includeFollowUps,
       rehydratePii,
+      humanizePii: !rehydratePii,
       cursorGlobs,
       cursorAlwaysApply,
       variableBindings,
@@ -919,6 +1027,8 @@ export function PromptPackTab({
       refinementNotes,
       grillAnswersBlock: grillSummary.block,
       grillGoalOverride,
+      grillAnsweredCount: grillSummary.answeredCount,
+      grillTotalCount: grillSummary.totalCount,
     };
     const stdRes = compileVerifiedPrompt(session, artifacts, revisionGate, {
       ...baseOpts,
@@ -1043,7 +1153,7 @@ export function PromptPackTab({
           id: "opt",
           label: optimizedState?.engine === "cloud" ? "AI-Optimized" : "Meta-Optimized",
           subtitle: optimizedState?.modelUsed ?? "Run Optimize first",
-          content: isOptimizedFresh && optimizedState ? optimizedState.prompt : compiled.content,
+          content: isOptimizedFresh && displayOptimizedPrompt ? displayOptimizedPrompt : compiled.content,
           score:
             isOptimizedFresh && optimizedState
               ? scoreOptimizedText(optimizedState.prompt)
@@ -1354,7 +1464,7 @@ export function PromptPackTab({
         <PromptDiffView
           naivePrompt={naivePrompt}
           compiledPrompt={compiled.content}
-          optimizedPrompt={isOptimizedFresh && optimizedState ? optimizedState.prompt : null}
+          optimizedPrompt={isOptimizedFresh && displayOptimizedPrompt ? displayOptimizedPrompt : null}
           naiveScore={naiveScore}
           compiledScore={compiled.quality.totalScore}
           optimizedScore={

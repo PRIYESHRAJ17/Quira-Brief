@@ -1,5 +1,9 @@
 import adversarialCorpus from "@/data/adversarial-corpus.json";
-import { containsUnmaskedSecret } from "@/lib/firewall/pii-shield";
+import {
+  containsUnmaskedSecret,
+  humanizePiiTokens,
+  rehydrateText,
+} from "@/lib/firewall/pii-shield";
 import type { BriefSession } from "@/lib/firewall/schema";
 import { lintBriefText } from "@/lib/firewall/vagueness-scanner";
 import {
@@ -76,53 +80,67 @@ export function runPromptEval(params: RunPromptEvalParams): PromptEvalReport {
 
   // 1. quote_traceable — supports both inline `**[CONFIRMED]** ... quote [start:end]:`
   //    AND reformatted `<verified_quotes>` / `- quote [start:end]:` lines.
+  //    Strictly validates each offset against real confirmed claim offsets (never counts fake `[0:10]` bullets).
   const confirmedClaims = session.claims.filter((c) => c.status === "confirmed");
   const quotedConfirmed = confirmedClaims.filter((c) => c.provenance === "quote" && c.evidence);
-  const confirmedOffsetsSet = new Set(
-    quotedConfirmed
-      .map((c) => (c.evidence ? `${c.evidence.start}:${c.evidence.end}` : ""))
-      .filter(Boolean)
-  );
+  const confirmedOffsetsMap = new Map<string, string>();
+  for (const c of quotedConfirmed) {
+    if (c.evidence) {
+      confirmedOffsetsMap.set(`${c.evidence.start}:${c.evidence.end}`, c.evidence.quote);
+    }
+  }
   const matchedConfirmedOffsets = new Set<string>();
-  const inlineConfirmedOffsetMatches = new Set<string>();
-  const allOffsetRegex = /quote\s*\[(\d+:\d+)\]/gi;
+  const lineQuoteRegex = /\bquote\s*\[(\d+:\d+)\](?:\s*:\s*"([^"]*)")?/gi;
+
+  const checkQuoteMatch = (spanKey: string, citedText?: string) => {
+    const expected = confirmedOffsetsMap.get(spanKey);
+    if (!expected) return;
+    if (!citedText) {
+      matchedConfirmedOffsets.add(spanKey);
+      return;
+    }
+    const norm = (s: string) => {
+      const base = rehydratePii
+        ? rehydrateText(s, session.piiMap, { includeSecrets: false })
+        : humanizePiiTokens(s);
+      return base.toLowerCase().replace(/\s+/g, " ").trim();
+    };
+    const normExpected = norm(expected);
+    const normCited = norm(citedText);
+    const minProbe = Math.min(20, normExpected.length, normCited.length);
+    if (
+      normCited.length > 0 &&
+      (normExpected.includes(normCited.slice(0, minProbe)) ||
+        normCited.includes(normExpected.slice(0, minProbe)))
+    ) {
+      matchedConfirmedOffsets.add(spanKey);
+    }
+  };
 
   // Scan inside <verified_quotes>...</verified_quotes> blocks first
   const verifiedQuotesBlocks = Array.from(
     content.matchAll(/<verified_quotes>([\s\S]*?)<\/verified_quotes>/gi)
   ).map((m) => m[1] ?? "");
   for (const block of verifiedQuotesBlocks) {
-    for (const m of block.matchAll(allOffsetRegex)) {
-      const spanKey = m[1]!;
-      if (confirmedOffsetsSet.has(spanKey)) matchedConfirmedOffsets.add(spanKey);
+    for (const m of block.matchAll(lineQuoteRegex)) {
+      checkQuoteMatch(m[1]!, m[2]);
     }
   }
 
   for (const line of content.split("\n")) {
     const isConfirmedLine = /\*\*\[CONFIRMED/i.test(line);
-    const isStandaloneQuoteBullet = /^\s*[-*•]\s*quote\s*\[\d+:\d+\]\s*:/i.test(line);
+    const isStandaloneQuoteBullet = /^\s*[-*•]\s*`?quote\s*\[\d+:\d+\]\s*:/i.test(line);
     if (!isConfirmedLine && !isStandaloneQuoteBullet) continue;
-    for (const m of line.matchAll(allOffsetRegex)) {
-      const spanKey = m[1]!;
-      if (isConfirmedLine) inlineConfirmedOffsetMatches.add(spanKey);
-      if (confirmedOffsetsSet.has(spanKey)) {
-        matchedConfirmedOffsets.add(spanKey);
-      } else if (isStandaloneQuoteBullet) {
-        // Fallback when offsets were shifted/formatted outside confirmedClaims set
-        inlineConfirmedOffsetMatches.add(spanKey);
-      }
+    for (const m of line.matchAll(lineQuoteRegex)) {
+      checkQuoteMatch(m[1]!, m[2]);
     }
   }
 
-  const uniqueOffsetCount = Math.max(
-    matchedConfirmedOffsets.size,
-    inlineConfirmedOffsetMatches.size
-  );
-  const offsetMatches = Math.min(uniqueOffsetCount, quotedConfirmed.length);
+  const offsetMatches = Math.min(matchedConfirmedOffsets.size, quotedConfirmed.length);
   const allTraceable =
     quotedConfirmed.length === 0
       ? true
-      : uniqueOffsetCount >= Math.min(quotedConfirmed.length, confirmedClaims.length);
+      : matchedConfirmedOffsets.size >= Math.min(quotedConfirmed.length, confirmedClaims.length);
   const a1: EvalAssertionResult = {
     id: "quote_traceable",
     label: "Quote Traceability",

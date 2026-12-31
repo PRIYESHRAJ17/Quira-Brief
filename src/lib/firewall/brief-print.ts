@@ -1,5 +1,5 @@
 import type { CompiledArtifacts } from "./brief-compiler";
-import { rehydrateText } from "./pii-shield";
+import { humanizePiiTokens, rehydrateText } from "./pii-shield";
 import type { RevisionGateReport } from "./revision-gate";
 import type { BriefSession } from "./schema";
 import { ensureVersions } from "./versioning";
@@ -14,7 +14,7 @@ export function escapeHtml(raw: string): string {
 }
 
 function maybeRehydrate(text: string, session: BriefSession, clientSafe: boolean): string {
-  if (!clientSafe || session.piiMap.length === 0) return text;
+  if (!clientSafe || session.piiMap.length === 0) return humanizePiiTokens(text);
   // NEVER rehydrate raw API keys/JWT/secrets even in client-safe print views!
   return rehydrateText(text, session.piiMap, { includeSecrets: false });
 }
