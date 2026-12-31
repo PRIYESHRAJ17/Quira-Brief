@@ -8,7 +8,7 @@ import type { ThreadMessage } from "./schema";
  * - 12/29/26, 9:05 PM - Priya: message
  */
 const WA_LINE_REGEX =
-  /^(?:\[(\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?)\]\s*|(\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?)\s*[-–]\s*)([^:\n]{1,60}):\s?(.*)$/;
+  /^(?:\[((?:\d{1,2}\/\d{1,2}\/\d{2,4},?\s+)?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?)\]\s*|(\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?)\s*[-–]\s*)([^:\n]{1,60}):\s?(.*)$/;
 
 const EMAIL_HEADER_REGEX = /^(From|To|Cc|Subject|Date|Phone|Sent):\s*(.*)$/i;
 

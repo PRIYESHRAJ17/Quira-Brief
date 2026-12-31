@@ -253,7 +253,7 @@ export function PromptHistoryHealth({
                     <td className="py-1.5 pr-2 break-all text-[var(--ink)] sm:break-normal">local:deterministic-ts</td>
                     <td className="num hidden py-1.5 pr-2 whitespace-nowrap text-[var(--ink-2)] sm:table-cell">∞ / 0</td>
                     <td className="num hidden py-1.5 pr-2 whitespace-nowrap text-[var(--ink-2)] sm:table-cell">&lt;15ms</td>
-                    <td className="py-1.5 whitespace-nowrap uppercase text-[var(--ok)]">Always Ready</td>
+                    <td className="py-1.5 whitespace-nowrap uppercase text-[var(--ok)]">Ready</td>
                   </tr>
                 </tbody>
               </table>

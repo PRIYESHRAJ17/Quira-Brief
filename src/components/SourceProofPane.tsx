@@ -295,11 +295,31 @@ export function SourceProofPane({
           }}
           className={`${cls} ${seg.isActiveCitation ? "span-flash ring-1 ring-[var(--acc)]" : ""}`}
         >
-          {displayText}
-          {seg.chipNumber && seg.end === clampedEnd && (
-            <span className="ask-c ml-1" title={`Verified quote #${seg.chipNumber}`}>
-              {seg.chipNumber}
-            </span>
+          {seg.chipNumber && seg.end === clampedEnd ? (() => {
+            const m = /^(.*?)(\S+)$/s.exec(displayText);
+            if (!m) {
+              return (
+                <span className="whitespace-nowrap">
+                  {displayText}
+                  <span className="ask-c ml-1" title={`Verified quote #${seg.chipNumber}`}>
+                    {seg.chipNumber}
+                  </span>
+                </span>
+              );
+            }
+            return (
+              <>
+                {m[1]}
+                <span className="whitespace-nowrap">
+                  {m[2]}
+                  <span className="ask-c ml-1" title={`Verified quote #${seg.chipNumber}`}>
+                    {seg.chipNumber}
+                  </span>
+                </span>
+              </>
+            );
+          })() : (
+            displayText
           )}
         </span>
       );

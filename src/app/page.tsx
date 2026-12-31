@@ -247,6 +247,9 @@ export default function HomePage() {
                 </div>
 
                 <div className="lg:col-span-7">
+                  <h1 className="sr-only">
+                    {wb.activeSession.title} — Quira Brief Workbench ({wb.activeSession.readiness.score}/100)
+                  </h1>
                   <div className="relative mb-5">
                     <div
                       role="tablist"
@@ -310,6 +313,9 @@ export default function HomePage() {
                     role="tabpanel"
                     aria-labelledby={`qb-tab-${wb.activeTab}`}
                   >
+                  <h2 className="sr-only">
+                    {tabItems.find((t) => t.id === wb.activeTab)?.label ?? "Active Panel"}
+                  </h2>
                   {wb.activeTab === "triage" && (
                     <AuditTriageTab
                       session={wb.activeSession}
@@ -479,7 +485,7 @@ export default function HomePage() {
         <div
           role="status"
           aria-live="polite"
-          className="dark tick tick-acc fixed bottom-3 left-1/2 z-[90] flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2.5 bg-[var(--dark)] px-3.5 py-2 font-mono text-[10.5px] uppercase tracking-[0.04em] text-[var(--dark-ink)] shadow-lg sm:bottom-auto sm:top-[64px] sm:max-w-md"
+          className="dark tick tick-acc fixed bottom-3 left-1/2 z-[90] flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2.5 bg-[var(--dark)] px-3.5 py-2 font-mono text-[10.5px] uppercase tracking-[0.04em] text-[var(--dark-ink)] shadow-lg sm:bottom-4 sm:max-w-2xl"
         >
           <span className="inline-block h-1.5 w-1.5 shrink-0 bg-[var(--acc)]" />
           <span className="truncate">{wb.toastMessage}</span>
