@@ -76,6 +76,13 @@ export function PromptGrillWizard({
     }
   };
 
+  const compileAndSync = () => {
+    if (answeredCount > 0) {
+      onSyncToBrief();
+    }
+    onOpenStudio();
+  };
+
   const pickOption = (q: GrillQuestion, idx: number, optText: string, advance: boolean) => {
     setCustomOpenIds((prev) => ({ ...prev, [q.id]: false }));
     onSelectAnswer(q, idx, optText);
@@ -269,10 +276,14 @@ export function PromptGrillWizard({
               ) : (
                 <button
                   type="button"
-                  onClick={onOpenStudio}
+                  onClick={compileAndSync}
                   className="inline-flex h-8 cursor-pointer items-center gap-1 bg-[var(--acc)] px-3 font-mono text-[9.5px] font-semibold uppercase text-white hover:bg-[var(--ink)]"
                 >
-                  <span>Compile Master Prompt</span>
+                  <span>
+                    {answeredCount > 0
+                      ? `Sync (${answeredCount}) & Compile Prompt`
+                      : "Compile Master Prompt"}
+                  </span>
                   <ArrowRight className="h-3 w-3" />
                 </button>
               )}
@@ -437,10 +448,14 @@ export function PromptGrillWizard({
           </button>
           <button
             type="button"
-            onClick={onOpenStudio}
+            onClick={compileAndSync}
             className="inline-flex h-8 cursor-pointer items-center gap-1 bg-[var(--acc)] px-3 font-mono text-[9.5px] font-semibold uppercase text-white hover:bg-[var(--ink)]"
           >
-            <span>Compile &amp; Open Studio</span>
+            <span>
+              {answeredCount > 0
+                ? `Sync (${answeredCount}) & Open Studio`
+                : "Compile & Open Studio"}
+            </span>
             <ArrowRight className="h-3 w-3" />
           </button>
         </div>

@@ -55,6 +55,7 @@ import { PromptDiffView } from "./prompt/PromptDiffView";
 import { PromptEvalMatrix } from "./prompt/PromptEvalMatrix";
 import { PromptGrillWizard } from "./prompt/PromptGrillWizard";
 import { PromptHistoryHealth } from "./prompt/PromptHistoryHealth";
+import { PromptRoadmapTo95 } from "./prompt/PromptRoadmapTo95";
 import { PromptVariablesDrawer } from "./prompt/PromptVariablesDrawer";
 import { PromptWizardPanel } from "./prompt/PromptWizardPanel";
 
@@ -80,6 +81,8 @@ const MODE_OPTIONS: Array<{ id: PromptCompileMode; label: string; hint: string }
 ];
 
 const DEFAULT_WIZARD_IDS = WIZARD_OPTIONS.filter((o) => o.defaultOn).map((o) => o.id);
+const PRO_CONTRACT_TEXT =
+  "Start with a 2-sentence executive verdict, include a Markdown trade-off table backed by confirmed requirements, list every unresolved TBC item explicitly, and end with measurable acceptance checks.";
 const OPT_CACHE_KEY = "qb_prompt_opt_cache_v2";
 
 function hashString(input: string): string {
@@ -353,6 +356,7 @@ export function PromptPackTab({
         refinementNotes,
         grillAnswersBlock: grillSummary.block,
         grillGoalOverride,
+        grillAnsweredCount: grillSummary.answeredCount,
       }),
     [
       session,
@@ -374,6 +378,7 @@ export function PromptPackTab({
       expectedResults,
       refinementNotes,
       grillSummary.block,
+      grillSummary.answeredCount,
       grillGoalOverride,
     ]
   );
@@ -462,6 +467,59 @@ export function PromptPackTab({
     compiled.target.id,
   ]);
 
+  const displayedQuality = useMemo(() => {
+    if (!(showOptimizedOutput && isOptimizedFresh && optimizedState)) return compiled.quality;
+    return compileVerifiedPrompt(session, artifacts, revisionGate, {
+      target,
+      mode,
+      modelFamily,
+      includeQuotes,
+      includeExclusions,
+      includeAcceptanceChecks,
+      includeFollowUps,
+      rehydratePii,
+      cursorGlobs,
+      cursorAlwaysApply,
+      variableBindings,
+      wizardIds,
+      includeExamples,
+      expectedResults,
+      refinementNotes,
+      grillAnswersBlock: grillSummary.block,
+      grillGoalOverride,
+      grillAnsweredCount: grillSummary.answeredCount,
+      isMetaOptimized: true,
+      overrideContent: activeDisplayedPrompt,
+    }).quality;
+  }, [
+    showOptimizedOutput,
+    isOptimizedFresh,
+    optimizedState,
+    compiled.quality,
+    session,
+    artifacts,
+    revisionGate,
+    target,
+    mode,
+    modelFamily,
+    includeQuotes,
+    includeExclusions,
+    includeAcceptanceChecks,
+    includeFollowUps,
+    rehydratePii,
+    cursorGlobs,
+    cursorAlwaysApply,
+    variableBindings,
+    wizardIds,
+    includeExamples,
+    expectedResults,
+    refinementNotes,
+    grillSummary.block,
+    grillGoalOverride,
+    grillSummary.answeredCount,
+    activeDisplayedPrompt,
+  ]);
+
   const markCopied = (id: string, msg: string) => {
     setCopiedId(id);
     onNotify(msg);
@@ -497,9 +555,9 @@ export function PromptPackTab({
         target: compiled.target.id,
         mode: compiled.mode,
         filename: compiled.filename,
-        qualityScore: compiled.quality.totalScore,
-        estimatedTokens: compiled.quality.estimatedTokens,
-        lineCount: compiled.quality.lineCount,
+        qualityScore: displayedQuality.totalScore,
+        estimatedTokens: displayedQuality.estimatedTokens,
+        lineCount: displayedQuality.lineCount,
         isLockedStopMode: compiled.isLockedStopMode,
         modelFamily,
         optimizerEngine: optimizedState ? optimizedState.engine : "none",
@@ -509,9 +567,7 @@ export function PromptPackTab({
         assertionsTotal: displayedEval.totalCount,
         redTeamPassed: displayedRedTeam.passedCount,
         redTeamTotal: displayedRedTeam.totalCount,
-        naiveVsOptimizedDelta:
-          ((isOptimizedFresh ? optimizedState?.estimatedScore : undefined) ??
-            compiled.quality.totalScore) - naiveScore,
+        naiveVsOptimizedDelta: displayedQuality.totalScore - naiveScore,
         grillAnsweredCount: grillSummary.answeredCount,
         grillTotalCount: grillSummary.totalCount,
       },
@@ -556,27 +612,28 @@ export function PromptPackTab({
       expectedResults,
       refinementInstruction: refText,
     });
-    const optEval = runPromptEval({
-      content: res.optimizedPrompt,
-      session,
-      targetId: compiled.target.id,
-      lineBudget: modelFamily === "prompt_chain" ? 260 : compiled.target.lineBudget,
-      isLockedStopMode: compiled.isLockedStopMode,
+    const honestOptQuality = compileVerifiedPrompt(session, artifacts, revisionGate, {
+      target,
+      mode,
+      modelFamily,
+      includeQuotes,
+      includeExclusions,
+      includeAcceptanceChecks,
+      includeFollowUps,
       rehydratePii,
-    });
-    const evalDeltaPts = Math.round(
-      (optEval.passRate - compiled.evalReport.passRate) * 20
-    );
-    const hasExtraGuard =
-      res.optimizedPrompt.includes("<post_draft_retraction>") &&
-      !compiled.content.includes("<post_draft_retraction>");
-    const honestOptScore = Math.max(
-      0,
-      Math.min(
-        compiled.isLockedStopMode ? 79 : 100,
-        compiled.quality.totalScore + evalDeltaPts + (hasExtraGuard ? 1 : 0)
-      )
-    );
+      cursorGlobs,
+      cursorAlwaysApply,
+      variableBindings,
+      wizardIds,
+      includeExamples,
+      expectedResults,
+      refinementNotes,
+      grillAnswersBlock: grillSummary.block,
+      grillGoalOverride,
+      grillAnsweredCount: grillSummary.answeredCount,
+      isMetaOptimized: true,
+      overrideContent: res.optimizedPrompt,
+    }).quality;
     const entry: CachedOptimizedPromptState = {
       cacheKey: optimizeCacheKey,
       prompt: res.optimizedPrompt,
@@ -585,7 +642,7 @@ export function PromptPackTab({
       verifierStatus: res.verifierStatus,
       violations: res.violations,
       changelog: res.changelog,
-      estimatedScore: honestOptScore,
+      estimatedScore: honestOptQuality.totalScore,
       createdAt: new Date().toISOString(),
     };
     setOptimizedState(entry);
@@ -944,7 +1001,7 @@ export function PromptPackTab({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-2)]">
-              Wave 7 v2 · World-Class Prompt Lab
+              Prompt Lab · Verified Studio
             </div>
             <p className="mt-0.5 text-[11.5px] text-[var(--ink-2)]">
               Zero silent assumptions, date-grounded RAG, 10-assertion eval &amp; verified 7-tier
@@ -1257,21 +1314,21 @@ export function PromptPackTab({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-baseline gap-2.5">
                 <span className="num font-[family-name:var(--font-display)] text-[30px] font-medium leading-none text-[var(--ink)]">
-                  {compiled.quality.totalScore}
+                  {displayedQuality.totalScore}
                   <span className="text-[15px] text-[var(--ink-2)]">/100</span>
                 </span>
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
                       className={`border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
-                        compiled.quality.grade === "GUARDED"
+                        displayedQuality.grade === "GUARDED"
                           ? "border-[var(--acc)] bg-[rgba(255,61,0,0.08)] text-[var(--acc)]"
-                          : compiled.quality.totalScore >= 90
+                          : displayedQuality.totalScore >= 95
                             ? "border-[var(--ok)] bg-[var(--ok-bg)] text-[var(--ok)]"
                             : "border-[var(--ink)] bg-[var(--bg)] text-[var(--ink)]"
                       }`}
                     >
-                      {compiled.quality.grade}
+                      {displayedQuality.grade}
                     </span>
                     <span className="font-mono text-[9.5px] uppercase text-[var(--ink-2)]">
                       Eval {displayedEval.passedCount}/{displayedEval.totalCount} · RT{" "}
@@ -1279,8 +1336,8 @@ export function PromptPackTab({
                     </span>
                   </div>
                   <div className="num mt-0.5 font-mono text-[9.5px] text-[var(--ink-2)]">
-                    {compiled.quality.lineCount}L · ~{compiled.quality.estimatedTokens} tok · budget
-                    ≤ {compiled.target.lineBudget}L
+                    {displayedQuality.lineCount}L · ~{displayedQuality.estimatedTokens} tok · budget
+                    ≤ {modelFamily === "prompt_chain" ? 260 : compiled.target.lineBudget}L
                   </div>
                 </div>
               </div>
@@ -1338,9 +1395,9 @@ export function PromptPackTab({
 
             {/* 6-Axis Score Bars */}
             <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
-              {compiled.quality.axes.map((axis) => {
+              {displayedQuality.axes.map((axis) => {
                 const pct = Math.round((axis.score / axis.maxScore) * 100);
-                const low = pct < 70;
+                const low = pct < 75;
                 return (
                   <div key={axis.id}>
                     <div className="mb-1 flex items-center justify-between font-mono text-[9px] uppercase">
@@ -1412,20 +1469,80 @@ export function PromptPackTab({
               </div>
             )}
 
-            {compiled.quality.warnings.length > 0 && (
+            {displayedQuality.warnings.length > 0 && (
               <div className="mt-2.5 space-y-1 border-t border-[var(--line)] pt-2">
-                {compiled.quality.warnings.map((w, i) => (
-                  <div
-                    key={i}
-                    className="flex items-start gap-1.5 font-mono text-[9.5px] text-[var(--acc)]"
-                  >
-                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                    <span>{w}</span>
-                  </div>
-                ))}
+                {displayedQuality.warnings.map((w, i) => {
+                  const isVarWarn = /\{\{VARIABLE\}\}/i.test(w);
+                  const isOptWarn = /Optimize Local|retraction/i.test(w);
+                  const isContractWarn = /Expected Results/i.test(w);
+                  const jumpTarget = isVarWarn ? "vars" : "grill";
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        if (isOptWarn) {
+                          handleOptimizeLocal();
+                        } else if (isContractWarn) {
+                          setExpectedResults(PRO_CONTRACT_TEXT);
+                          onNotify("Added zero-vague Pro Expected Results contract (+4 pts)");
+                        } else {
+                          setSubView(jumpTarget);
+                        }
+                      }}
+                      className="flex w-full cursor-pointer items-start gap-1.5 text-left font-mono text-[9.5px] text-[var(--acc)] hover:underline"
+                    >
+                      <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                      <span>{w}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
+
+          {/* Step-by-Step How to Reach 95+ Roadmap */}
+          <PromptRoadmapTo95
+            quality={displayedQuality}
+            isLockedStopMode={compiled.isLockedStopMode}
+            hasConflicts={session.conflicts.some((c) => !c.resolved)}
+            blockedDimCount={revisionGate.blockerCount}
+            grillAnsweredCount={grillSummary.answeredCount}
+            grillTotalCount={grillSummary.totalCount}
+            unresolvedVarCount={compiled.unresolvedVariables.length}
+            hasExpectedContract={Boolean(
+              expectedResults.trim() ||
+                variableBindings["TARGET_AUDIENCE"]?.trim() ||
+                /<expected_results>/i.test(activeDisplayedPrompt)
+            )}
+            hasAllGuardrails={
+              includeQuotes &&
+              includeExclusions &&
+              includeAcceptanceChecks &&
+              includeFollowUps &&
+              wizardIds.length >= 4
+            }
+            hasRetraction={
+              /<post_draft_retraction>/i.test(activeDisplayedPrompt) ||
+              Boolean(showOptimizedOutput && isOptimizedFresh && optimizedState)
+            }
+            onSyncGrillNow={handleSyncGrill}
+            onOpenGrill={() => setSubView("grill")}
+            onOpenVars={() => setSubView("vars")}
+            onAddProContract={() => {
+              setExpectedResults(PRO_CONTRACT_TEXT);
+              onNotify("Added zero-vague Pro Expected Results contract (+4 pts)");
+            }}
+            onEnableAllGuardrails={() => {
+              setIncludeQuotes(true);
+              setIncludeExclusions(true);
+              setIncludeAcceptanceChecks(true);
+              setIncludeFollowUps(true);
+              setWizardIds((prev) => Array.from(new Set([...prev, ...DEFAULT_WIZARD_IDS])));
+              onNotify("Enabled all grounding, exclusion, eval & wizard guardrails");
+            }}
+            onOptimizeLocal={() => handleOptimizeLocal()}
+          />
 
           {/* Inline Conversational Refinement Bar (Feedough pattern) */}
           <div className="tick bg-[var(--paper-pure)] p-3.5">

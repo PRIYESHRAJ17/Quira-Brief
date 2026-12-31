@@ -129,7 +129,7 @@ export function generateGrillQuestions(
         ]
       : branchEcommerce
         ? [
-            "Sell products online end-to-end with fast checkout & order tracking",
+            "Sell products online from catalog to checkout & order tracking",
             "Catalog & inquiry storefront (WhatsApp / email quotes, no online checkout yet)",
             "Subscription / recurring membership portal",
           ]
@@ -161,15 +161,15 @@ export function generateGrillQuestions(
     options: isLuxuryOrApple
       ? [
           "Scroll-driven 3D product storytelling + stark editorial minimalism (light/dark alternation)",
-          "Swiss typography + monochrome hairline grids (ultra-fast, restrained motion)",
+          "Swiss typography + monochrome hairline grids (sub-second load, restrained motion)",
           "Dark hardware showcase with macro renders, glass edges & ambient micro-motion",
           "Kinetic interactive feature-reveal landing page with bold accent highlights",
         ]
       : [
-          "Editorial minimalism (clean grid, crisp hierarchy, restrained accent color)",
-          "High-contrast dark studio aesthetic with subtle glass & glow accents",
-          "Warm human-friendly SaaS look (rounded cards, clear typography, fast scans)",
-          "Bold brutalist / technical developer aesthetic (monospace metadata, flat borders)",
+          "Editorial minimalism (structured grid, crisp hierarchy, restrained accent color)",
+          "High-contrast dark studio direction with subtle glass & glow accents",
+          "Warm human-friendly SaaS direction (rounded cards, clear typography, scannable layout)",
+          "Bold brutalist / technical developer direction (monospace metadata, flat borders)",
         ],
     recommendedIndex: 0,
     branchTag: "branches Q4",
@@ -209,7 +209,7 @@ export function generateGrillQuestions(
             ]
           : [
               "5 named pages/sections: Hero Showcase, Core Value/3D Story, Proof/Specs, Pricing/FAQ, Contact/CTA",
-              "4 standard pages: Home, Services/Product, Case Studies, Contact",
+              "4 core pages: Home, Services/Product, Case Studies, Contact",
               "Single high-impact scrollable flagship landing page + interactive modal",
             ],
     recommendedIndex: 0,
@@ -227,14 +227,14 @@ export function generateGrillQuestions(
     whyItMatters: "Heavy WebGL/video without a mobile degradation rule ruins Core Web Vitals and low-end phone UX.",
     options: wants3d
       ? [
-          "60fps desktop WebGL/scroll choreography + lightweight static/CSS fallback on mobile (<768px) & Lighthouse ≥ 90",
+          "60fps desktop WebGL/scroll choreography + compact static/CSS fallback on mobile (<768px) & Lighthouse ≥ 90",
           "Full-fidelity 3D across desktop & mobile (accept heavier GPU bundle)",
           "Use pre-rendered MP4/WebM scroll sequences instead of live WebGL for instant load",
         ]
       : [
           "Subtle GPU-friendly CSS/Framer micro-interactions + Lighthouse Performance ≥ 90",
           "Rich scroll-triggered narrative reveals with prefers-reduced-motion fallback",
-          "Near-zero motion, ultra-fast static load (<1.0s LCP on 4G)",
+          "Near-zero motion, instant static load (<1.0s LCP on 4G)",
         ],
     recommendedIndex: 0,
   };
@@ -260,7 +260,7 @@ export function generateGrillQuestions(
       : hasAuthTrap
         ? [
             "Email/password + Google OAuth (single user role); NO enterprise SSO/RBAC in v1",
-            "Passwordless magic-link login + basic admin view only",
+            "Passwordless magic-link login + essential admin view only",
             "Public access in v1 — defer user accounts & auth to Phase 2",
           ]
         : [
@@ -283,7 +283,7 @@ export function generateGrillQuestions(
         options: [
           "Next.js App Router + TypeScript + Tailwind CSS deployed on Vercel",
           "Static React/Vite + TypeScript + Tailwind deployed on Cloudflare Pages / Netlify",
-          "Webflow / Framer no-code build for fast marketing team editing",
+          "Webflow / Framer no-code build for self-serve marketing team editing",
           "Full-stack Next.js + Supabase/PostgreSQL + Auth on Vercel",
         ],
         recommendedIndex: 0,
@@ -348,7 +348,7 @@ export function generateGrillQuestions(
     whyItMatters: "Turns vague urgency (“quickly” / “ASAP”) into realistic milestone checkpoints and cost discipline.",
     options: openConflict
       ? [
-          `Resolve conflict cleanly: ${oneLine(openConflict.resolutionHint).slice(0, 95)}`,
+          `Resolve conflict cleanly: ${oneLine(openConflict.resolutionHint).replace(/\bdynamic\b/gi, "server-backed").slice(0, 95)}`,
           "Ship Phase 1 with approved placeholder content on target date, swap final copy in Phase 1.1",
           "Shift production launch date to 5 business days after final client copy & asset delivery",
         ]
@@ -356,7 +356,7 @@ export function generateGrillQuestions(
           "1-week sprint: Staging day 4, final launch day 7 (fixed lean MVP budget)",
           "2–3 week build: Design sign-off week 1, staging week 2, launch week 3",
           "4–6 week flagship build: Full 3D/custom motion, QA & phased rollout",
-          "Flexible / internal project — optimize for quality over rush deadline",
+          "Milestone-driven internal project — prioritize craft over compressed deadline",
         ],
     recommendedIndex: 0,
   };

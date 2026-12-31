@@ -9,6 +9,7 @@ import {
   type SseStageEvent,
 } from "@/lib/ai";
 import {
+  DIMENSION_LABELS,
   appendVersionSnapshot,
   buildRollbackSession,
   compileBriefArtifacts,
@@ -697,32 +698,47 @@ export function useBriefWorkbench() {
           }
           const nowIso = new Date().toISOString();
           const coveredDims = new Set(byDim.keys());
-          const updatedClaims: VerifiedClaim[] = s.claims.map((c) => {
-            if (!coveredDims.has(c.dim)) return c;
-            if (c.status === "confirmed" && !c.partial) return c;
+          const seenConfirmedDim = new Set<BriefDimension>();
+          const updatedClaims: VerifiedClaim[] = [];
+
+          for (const c of s.claims) {
+            if (!coveredDims.has(c.dim)) {
+              updatedClaims.push(c);
+              continue;
+            }
+            // Deduplicate synced dimensions into 1 crisp confirmed claim per dimension
+            if (seenConfirmedDim.has(c.dim)) continue;
+            seenConfirmedDim.add(c.dim);
             const summary = (byDim.get(c.dim) ?? []).join("; ");
-            return {
+            const fallbackClaim = s.claims.find(
+              (other): other is Exclude<VerifiedClaim, { status: "missing" }> =>
+                other.dim === c.dim && other.status !== "missing" && other.evidence !== null
+            );
+            const existingEvidence =
+              c.status === "missing" ? (fallbackClaim?.evidence ?? null) : c.evidence;
+            updatedClaims.push({
               id: c.id,
               status: "confirmed" as const,
               dim: c.dim,
-              title: c.title,
+              title: `Grill-Me · ${DIMENSION_LABELS[c.dim]}`,
               statement: summary,
               partial: false as const,
-              evidence: c.status === "missing" ? null : c.evidence,
+              evidence: existingEvidence,
               provenance: "human" as const,
               humanNote: summary,
               resolvedAt: nowIso,
-            };
-          });
-          // Ensure dimensions answered via Grill-Me have at least one confirmed claim if none existed
+            });
+          }
+
+          // Ensure dimensions answered via Grill-Me have one confirmed claim if none existed
           for (const [dim, lines] of byDim) {
-            if (!updatedClaims.some((c) => c.dim === dim)) {
+            if (!seenConfirmedDim.has(dim)) {
               const summary = lines.join("; ");
               updatedClaims.push({
                 id: `claim-grill-${dim}-${generateId()}`,
                 status: "confirmed",
                 dim,
-                title: `Grill-Me: ${dim.replace(/_/g, " ")}`,
+                title: `Grill-Me · ${DIMENSION_LABELS[dim]}`,
                 statement: summary,
                 partial: false,
                 evidence: null,
@@ -732,9 +748,43 @@ export function useBriefWorkbench() {
               });
             }
           }
+
+          // Auto-resolve open conflicts touching any dimension covered by Grill-Me answers
+          const updatedConflicts = s.conflicts.map((cf) => {
+            if (cf.resolved) return cf;
+            const touchedDim = cf.linkedDimensions.find((d) => coveredDims.has(d));
+            if (!touchedDim) return cf;
+            const note = (byDim.get(touchedDim) ?? []).join("; ");
+            return {
+              ...cf,
+              resolved: true,
+              resolutionNote: `Resolved via Grill-Me (${DIMENSION_LABELS[touchedDim]}): ${note}`,
+            };
+          });
+
+          // Auto-resolve open dependency traps on dimensions covered by Grill-Me answers
+          const updatedTraps = s.dependencyTraps.map((t) => {
+            if (t.resolved || !coveredDims.has(t.dim)) return t;
+            const note = (byDim.get(t.dim) ?? []).join("; ");
+            return {
+              ...t,
+              resolved: true,
+              resolutionNote: `Resolved via Grill-Me (${DIMENSION_LABELS[t.dim]}): ${note}`,
+            };
+          });
+
+          // Mark linked open questions as answered on covered dimensions
+          const updatedQuestions = s.questions.map((q) => {
+            if (q.answered || !coveredDims.has(q.dim)) return q;
+            return { ...q, answered: true };
+          });
+
           return {
             ...s,
             claims: updatedClaims,
+            conflicts: updatedConflicts,
+            dependencyTraps: updatedTraps,
+            questions: updatedQuestions,
             briefEdits: nextEdits,
           };
         },

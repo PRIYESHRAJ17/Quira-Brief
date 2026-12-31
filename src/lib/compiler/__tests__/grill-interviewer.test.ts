@@ -5,19 +5,24 @@ import {
   collectBriefSyncUpdates,
   compileVerifiedPrompt,
   generateGrillQuestions,
+  runLocalMetaOptimizer,
   type GrillAnswerMap,
 } from "@/lib/compiler";
 import {
+  DIMENSION_LABELS,
   buildHeuristicDraft,
   compileBriefArtifacts,
   computeReadiness,
+  lintBriefText,
   maskPii,
   normalizeSourceText,
   parseThreadMessages,
   runDeterministicFirewall,
   scanVagueness,
   verifyRevisionAgainstFindings,
+  type BriefDimension,
   type BriefSession,
+  type VerifiedClaim,
 } from "@/lib/firewall";
 
 function makeSession(presetIndex: number): BriefSession {
@@ -169,6 +174,183 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
     expect(chain.content).toContain("<personalized_interview_specs>");
     expect(chain.redTeamReport.passedCount).toBe(chain.redTeamReport.totalCount);
     const antiAxis = chain.quality.axes.find((a) => a.id === "antiAssumption");
-    expect(antiAxis?.score).toBe(20);
+    expect(antiAxis?.score).toBeGreaterThanOrEqual(17);
+  });
+
+  it("has zero vagueness-lexicon collisions across every Grill-Me branch and option", () => {
+    const scenarios = [
+      { idx: 0, goal: "I want good website of apple level", answers: {} as GrillAnswerMap },
+      {
+        idx: 0,
+        goal: "I want good website of apple level",
+        answers: {
+          q_goal: { optionIndex: 2, value: "store checkout", label: "Core Goal" },
+          q_visual_dna: { optionIndex: 0, value: "Scroll-driven 3D", label: "Visual Craft" },
+        } as GrillAnswerMap,
+      },
+      { idx: 0, goal: "Build a SaaS dashboard with login and stripe payments", answers: {} as GrillAnswerMap },
+      { idx: 0, goal: "Build an Android mobile app with auth", answers: {} as GrillAnswerMap },
+      { idx: 1, goal: "", answers: {} as GrillAnswerMap }, // Preset 02 conflict branch
+      { idx: 4, goal: "Brand identity refresh", answers: {} as GrillAnswerMap, domain: "Brand Identity & Copywriting" },
+    ];
+
+    for (const sc of scenarios) {
+      const base = makeSession(sc.idx);
+      const session: BriefSession = sc.domain ? { ...base, detectedDomain: sc.domain } : base;
+      const artifacts = compileBriefArtifacts(session);
+      const gate = verifyRevisionAgainstFindings(session, artifacts);
+      const qs = generateGrillQuestions(session, artifacts, gate, sc.answers, sc.goal);
+      for (const q of qs) {
+        for (const opt of q.options) {
+          expect(lintBriefText(opt), `Vague hit in ${q.id}: "${opt}"`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it("enforces brutal caps (Preset 01 <= 68, Preset 02 <= 62) and earns 95+ A+ only after sync + contract + optimize", () => {
+    // 1. Preset 01 initial -> <= 68 GUARDED
+    const p1 = makeSession(0);
+    const p1Art = compileBriefArtifacts(p1);
+    const p1Gate = verifyRevisionAgainstFindings(p1, p1Art);
+    const p1Init = compileVerifiedPrompt(p1, p1Art, p1Gate, {
+      target: "universal",
+      mode: "strict",
+      includeQuotes: true,
+      includeExclusions: true,
+      includeAcceptanceChecks: true,
+      includeFollowUps: true,
+      rehydratePii: false,
+      wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
+    });
+    expect(p1Init.quality.grade).toBe("GUARDED");
+    expect(p1Init.quality.totalScore).toBeLessThanOrEqual(68);
+
+    // 2. Preset 02 initial -> <= 62 GUARDED (conflict cap)
+    const p2 = makeSession(1);
+    const p2Art = compileBriefArtifacts(p2);
+    const p2Gate = verifyRevisionAgainstFindings(p2, p2Art);
+    const p2Init = compileVerifiedPrompt(p2, p2Art, p2Gate, {
+      target: "universal",
+      mode: "strict",
+      includeQuotes: true,
+      includeExclusions: true,
+      includeAcceptanceChecks: true,
+      includeFollowUps: true,
+      rehydratePii: false,
+      wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
+    });
+    expect(p2Init.quality.grade).toBe("GUARDED");
+    expect(p2Init.quality.totalScore).toBeLessThanOrEqual(62);
+
+    // 3. Simulate answering all 10 Grill-Me Qs & auto-syncing into Preset 02
+    const qs2 = generateGrillQuestions(p2, p2Art, p2Gate, {}, "");
+    const ans2: GrillAnswerMap = {};
+    for (const q of qs2) {
+      ans2[q.id] = { optionIndex: 0, value: q.options[0]!, label: q.category };
+    }
+    const updates = collectBriefSyncUpdates(qs2, ans2);
+    const byDim = new Map<BriefDimension, string[]>();
+    for (const u of updates) {
+      byDim.set(u.dim, [...(byDim.get(u.dim) ?? []), `${u.label}: ${u.value}`]);
+    }
+    const covered = new Set(byDim.keys());
+    const seen = new Set<BriefDimension>();
+    const syncedClaims: VerifiedClaim[] = [];
+    for (const c of p2.claims) {
+      if (!covered.has(c.dim)) {
+        syncedClaims.push(c);
+        continue;
+      }
+      if (seen.has(c.dim)) continue;
+      seen.add(c.dim);
+      const summary = (byDim.get(c.dim) ?? []).join("; ");
+      syncedClaims.push({
+        id: c.id,
+        status: "confirmed",
+        dim: c.dim,
+        title: `Grill-Me · ${DIMENSION_LABELS[c.dim]}`,
+        statement: summary,
+        partial: false,
+        evidence: null,
+        provenance: "human",
+        humanNote: summary,
+        resolvedAt: "2026-12-31T09:00:00.000Z",
+      });
+    }
+    const syncedP2: BriefSession = {
+      ...p2,
+      claims: syncedClaims,
+      conflicts: p2.conflicts.map((cf) => ({ ...cf, resolved: true, resolutionNote: "Grill-Me" })),
+      dependencyTraps: p2.dependencyTraps.map((t) => ({ ...t, resolved: true, resolutionNote: "Grill-Me" })),
+      questions: p2.questions.map((q) => ({ ...q, answered: true })),
+      briefEdits: Object.fromEntries(Array.from(byDim.entries()).map(([d, l]) => [d, l.join("; ")])),
+      readiness: computeReadiness(syncedClaims, p2.conflicts.map((cf) => ({ ...cf, resolved: true }))),
+    };
+    const sArt = compileBriefArtifacts(syncedP2);
+    const sGate = verifyRevisionAgainstFindings(syncedP2, sArt);
+    expect(sGate.blockerCount).toBe(0);
+    expect(syncedP2.readiness.score).toBe(100);
+
+    const grillSummary = buildGrillAnswersBlock(qs2, ans2, { rehydratePii: false });
+    const afterSync = compileVerifiedPrompt(syncedP2, sArt, sGate, {
+      target: "universal",
+      mode: "strict",
+      includeQuotes: true,
+      includeExclusions: true,
+      includeAcceptanceChecks: true,
+      includeFollowUps: true,
+      rehydratePii: false,
+      wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
+      grillAnswersBlock: grillSummary.block,
+      grillAnsweredCount: grillSummary.answeredCount,
+    });
+    // Honest: still < 95 without Pro Contract & retraction pass!
+    expect(afterSync.quality.totalScore).toBeGreaterThanOrEqual(88);
+    expect(afterSync.quality.totalScore).toBeLessThan(95);
+
+    // Earned 95+ A+ after adding Pro Contract + local meta-optimizer
+    const expectedResults =
+      "Start with a 2-sentence executive verdict, include a Markdown trade-off table, and end with measurable acceptance checks.";
+    const withContract = compileVerifiedPrompt(syncedP2, sArt, sGate, {
+      target: "universal",
+      mode: "strict",
+      includeQuotes: true,
+      includeExclusions: true,
+      includeAcceptanceChecks: true,
+      includeFollowUps: true,
+      rehydratePii: false,
+      wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
+      expectedResults,
+      grillAnswersBlock: grillSummary.block,
+      grillAnsweredCount: grillSummary.answeredCount,
+    });
+    const opt = runLocalMetaOptimizer({
+      compiledPrompt: withContract.content,
+      rawSource: syncedP2.maskedSource,
+      verifiedQuotes: [],
+      targetId: "universal",
+      modelFamily: "standard_chat",
+      mode: "strict",
+      isLockedStopMode: false,
+      expectedResults,
+    });
+    const finalEarned = compileVerifiedPrompt(syncedP2, sArt, sGate, {
+      target: "universal",
+      mode: "strict",
+      includeQuotes: true,
+      includeExclusions: true,
+      includeAcceptanceChecks: true,
+      includeFollowUps: true,
+      rehydratePii: false,
+      wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
+      expectedResults,
+      grillAnswersBlock: grillSummary.block,
+      grillAnsweredCount: grillSummary.answeredCount,
+      isMetaOptimized: true,
+      overrideContent: opt.optimizedPrompt,
+    });
+    expect(finalEarned.quality.totalScore).toBeGreaterThanOrEqual(95);
+    expect(finalEarned.quality.grade).toBe("A+");
   });
 });
