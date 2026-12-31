@@ -9,18 +9,45 @@ import {
   type BriefDimension,
   type BriefSession,
   type CompiledArtifacts,
+  type FieldGateStatus,
+  type RevisionGateReport,
 } from "@/lib/firewall";
 
 interface StrictBriefTabProps {
   session: BriefSession;
   artifacts: CompiledArtifacts;
+  revisionGate: RevisionGateReport;
   onEditField: (dim: BriefDimension, value: string) => void;
   onNotify: (msg: string) => void;
 }
 
+const GATE_BADGE_MAP: Record<FieldGateStatus, { label: string; cls: string }> = {
+  PASS: {
+    label: "PASS",
+    cls: "border-[var(--ok)] bg-[var(--ok-bg)] text-[var(--ok)]",
+  },
+  WARNING_TRAP: {
+    label: "TRAP WARN",
+    cls: "border-[#b45309] bg-[rgba(180,83,9,0.08)] text-[#92400e]",
+  },
+  OPEN_TBC: {
+    label: "OPEN TBC",
+    cls: "border-[var(--line)] bg-[var(--bg)] text-[var(--ink-2)]",
+  },
+  BLOCKED_VAGUE: {
+    label: "BLOCKED · VAGUE",
+    cls: "border-[var(--acc)] bg-[rgba(255,61,0,0.08)] text-[var(--acc)]",
+  },
+  BLOCKED_CONFLICT: {
+    label: "BLOCKED · CONFLICT",
+    cls: "border-[var(--acc)] bg-[var(--acc)] text-white",
+  },
+};
+
 export function StrictBriefTab({
   session,
   artifacts,
+  revisionGate,
   onEditField,
   onNotify,
 }: StrictBriefTabProps) {
@@ -76,17 +103,64 @@ export function StrictBriefTab({
         </div>
       </div>
 
+      {/* Revision Verification Gate Strip */}
+      <div
+        className={`tick p-3.5 ${
+          revisionGate.canRelease
+            ? "bg-[var(--ok-bg)]"
+            : "bg-[rgba(255,61,0,0.04)]"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.05em]">
+            <span
+              className={`inline-block h-2 w-2 ${
+                revisionGate.canRelease ? "bg-[var(--ok)]" : "bg-[var(--acc)]"
+              }`}
+            />
+            <span className={revisionGate.canRelease ? "text-[var(--ok)]" : "text-[var(--acc)]"}>
+              Revision Gate · {revisionGate.verdictLabel}
+            </span>
+          </div>
+          <span className="num font-mono text-[10px] text-[var(--ink-2)]">
+            {revisionGate.passCount}/6 pass · {revisionGate.warningCount} warn ·{" "}
+            {revisionGate.blockerCount} blocked
+          </span>
+        </div>
+        <p className="mt-1 text-[11px] text-[var(--ink-2)]">{revisionGate.summary}</p>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {revisionGate.fields.map((fg) => {
+            const badge = GATE_BADGE_MAP[fg.status];
+            return (
+              <span
+                key={fg.dim}
+                className={`border px-2 py-0.5 font-mono text-[9px] uppercase ${badge.cls}`}
+              >
+                {fg.label}: {badge.label}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+
       {/* 6 Canonical Editable Strict Brief Fields */}
       <div className="space-y-4">
         {artifacts.briefFields.map((field) => {
           const lintWarnings = lintBriefText(field.value);
+          const gateField = revisionGate.fields.find((f) => f.dim === field.dim);
+          const gateBadge = gateField ? GATE_BADGE_MAP[gateField.status] : null;
           return (
             <div key={field.dim} className="tick bg-[var(--paper-pure)] p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-[family-name:var(--font-display)] text-[15px] font-medium text-[var(--ink)]">
                     {field.label}
                   </span>
+                  {gateBadge && (
+                    <span className={`border px-1.5 py-0.5 font-mono text-[8px] font-semibold uppercase ${gateBadge.cls}`}>
+                      {gateBadge.label}
+                    </span>
+                  )}
                   {field.isLockedTbc ? (
                     <span className="inline-flex items-center gap-1 border border-[var(--line)] bg-[var(--bg)] px-2 py-0.5 font-mono text-[9px] uppercase text-[var(--ink-2)]">
                       <Lock className="h-2.5 w-2.5" /> To be confirmed
@@ -123,9 +197,27 @@ export function StrictBriefTab({
                 }`}
               />
 
-              {/* Live Silent-Assumption Linter Warnings */}
-              {lintWarnings.length > 0 && (
+              {/* Live Silent-Assumption Linter & Revision Gate Findings */}
+              {(lintWarnings.length > 0 ||
+                (gateField &&
+                  gateField.findings.some(
+                    (f) => f.code === "PLACEHOLDER_STUB" || f.code === "CONFLICT"
+                  ))) && (
                 <div className="mt-2 space-y-1">
+                  {gateField?.findings
+                    .filter((f) => f.code === "PLACEHOLDER_STUB" || f.code === "CONFLICT")
+                    .map((f, idx) => (
+                      <div
+                        key={`${field.dim}-gate-${f.code}-${idx}`}
+                        className="flex items-start gap-2 border border-[var(--acc)] bg-[rgba(255,61,0,0.06)] px-3 py-1.5 font-mono text-[11px] text-[var(--acc)]"
+                      >
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          <strong>[{f.code === "CONFLICT" ? "CONFLICT" : "OPEN STUB"}]</strong>{" "}
+                          {f.message} — {f.remediation}
+                        </span>
+                      </div>
+                    ))}
                   {lintWarnings.map((w, idx) => (
                     <div
                       key={`${field.dim}-${w.term}-${idx}`}

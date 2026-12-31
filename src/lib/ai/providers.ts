@@ -219,6 +219,194 @@ export function getEligibleCloudTiers(params: {
 
 export type FetchLike = typeof fetch;
 
+export type ProviderErrorKind =
+  | "rate_limit"
+  | "auth"
+  | "timeout"
+  | "server"
+  | "schema"
+  | "network";
+
+export interface ProviderHealthEntry {
+  id: string;
+  tier: number;
+  provider: CloudProviderId;
+  hits: number;
+  successes: number;
+  errors: number;
+  consecutiveFailures: number;
+  avgLatencyMs: number;
+  lastLatencyMs: number | null;
+  cooldownUntil: number | null;
+  cooldownRemainingSec: number;
+  lastErrorKind: ProviderErrorKind | null;
+  lastStatusAt: string | null;
+}
+
+interface MutableHealthState {
+  hits: number;
+  successes: number;
+  errors: number;
+  consecutiveFailures: number;
+  totalLatencyMs: number;
+  lastLatencyMs: number | null;
+  cooldownUntil: number;
+  lastErrorKind: ProviderErrorKind | null;
+  lastStatusAt: string | null;
+}
+
+const healthMap = new Map<string, MutableHealthState>();
+
+function getOrCreateHealth(id: string): MutableHealthState {
+  let entry = healthMap.get(id);
+  if (!entry) {
+    entry = {
+      hits: 0,
+      successes: 0,
+      errors: 0,
+      consecutiveFailures: 0,
+      totalLatencyMs: 0,
+      lastLatencyMs: null,
+      cooldownUntil: 0,
+      lastErrorKind: null,
+      lastStatusAt: null,
+    };
+    healthMap.set(id, entry);
+  }
+  return entry;
+}
+
+export function classifyProviderError(err: unknown): ProviderErrorKind {
+  const lower = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+  if (
+    lower.includes("401") ||
+    lower.includes("403") ||
+    lower.includes("api_key") ||
+    lower.includes("invalid api key") ||
+    lower.includes("unauthenticated") ||
+    lower.includes("permission_denied")
+  ) {
+    return "auth";
+  }
+  if (isHostRateLimitError(err)) return "rate_limit";
+  if (lower.includes("abort") || lower.includes("timeout") || lower.includes("timed out")) {
+    return "timeout";
+  }
+  if (err instanceof SyntaxError || lower.includes("json") || lower.includes("zod")) {
+    return "schema";
+  }
+  if (lower.includes("502") || lower.includes("503") || lower.includes("504") || lower.includes("500")) {
+    return "server";
+  }
+  return "network";
+}
+
+function parseRetryAfterMs(err: unknown): number | null {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  const m = /retry[-_ ]?after[:=\s]+(\d+)/i.exec(msg);
+  if (!m?.[1]) return null;
+  const sec = Number(m[1]);
+  if (!Number.isFinite(sec) || sec <= 0) return null;
+  return Math.min(300_000, Math.max(5_000, sec * 1000));
+}
+
+export function isTierInCooldown(tierId: string, now = Date.now()): boolean {
+  const entry = healthMap.get(tierId);
+  return Boolean(entry && entry.cooldownUntil > now);
+}
+
+export function recordTierSuccess(tierId: string, latencyMs: number, now = Date.now()): void {
+  const entry = getOrCreateHealth(tierId);
+  const safeLatency = Math.max(1, Math.round(latencyMs));
+  entry.hits++;
+  entry.successes++;
+  entry.consecutiveFailures = 0;
+  entry.totalLatencyMs += safeLatency;
+  entry.lastLatencyMs = safeLatency;
+  entry.cooldownUntil = 0;
+  entry.lastErrorKind = null;
+  entry.lastStatusAt = new Date(now).toISOString();
+}
+
+export function recordTierFailure(
+  tier: ProviderTierConfig,
+  err: unknown,
+  latencyMs: number,
+  now = Date.now()
+): { kind: ProviderErrorKind; cooldownMs: number } {
+  const entry = getOrCreateHealth(tier.id);
+  const kind = classifyProviderError(err);
+  entry.hits++;
+  entry.errors++;
+  entry.consecutiveFailures++;
+  entry.lastLatencyMs = Math.max(1, Math.round(latencyMs));
+  entry.lastErrorKind = kind;
+  entry.lastStatusAt = new Date(now).toISOString();
+
+  const retryAfter = parseRetryAfterMs(err);
+  let baseCooldownMs = 0;
+  if (kind === "rate_limit") {
+    baseCooldownMs = tier.provider === "pollinations" ? 45_000 : 60_000;
+  } else if (kind === "auth") {
+    baseCooldownMs = 120_000;
+  } else if (kind === "server" || kind === "timeout") {
+    baseCooldownMs = entry.consecutiveFailures >= 2 ? 30_000 : 12_000;
+  } else if (kind === "network") {
+    baseCooldownMs = 20_000;
+  }
+  const cooldownMs = retryAfter ?? baseCooldownMs;
+  if (cooldownMs > 0) {
+    const expFactor = Math.min(3, Math.pow(1.5, Math.max(0, entry.consecutiveFailures - 1)));
+    const finalMs = Math.min(300_000, Math.round(cooldownMs * (retryAfter ? 1 : expFactor)));
+    entry.cooldownUntil = now + finalMs;
+    return { kind, cooldownMs: finalMs };
+  }
+  return { kind, cooldownMs: 0 };
+}
+
+export function getProviderHealthSnapshot(now = Date.now()): ProviderHealthEntry[] {
+  return CLOUD_PROVIDER_TIERS.map((tier) => {
+    const h = healthMap.get(tier.id);
+    if (!h) {
+      return {
+        id: tier.id,
+        tier: tier.tier,
+        provider: tier.provider,
+        hits: 0,
+        successes: 0,
+        errors: 0,
+        consecutiveFailures: 0,
+        avgLatencyMs: 0,
+        lastLatencyMs: null,
+        cooldownUntil: null,
+        cooldownRemainingSec: 0,
+        lastErrorKind: null,
+        lastStatusAt: null,
+      };
+    }
+    const remaining = h.cooldownUntil > now ? Math.ceil((h.cooldownUntil - now) / 1000) : 0;
+    return {
+      id: tier.id,
+      tier: tier.tier,
+      provider: tier.provider,
+      hits: h.hits,
+      successes: h.successes,
+      errors: h.errors,
+      consecutiveFailures: h.consecutiveFailures,
+      avgLatencyMs: h.successes > 0 ? Math.round(h.totalLatencyMs / h.successes) : 0,
+      lastLatencyMs: h.lastLatencyMs,
+      cooldownUntil: remaining > 0 ? h.cooldownUntil : null,
+      cooldownRemainingSec: remaining,
+      lastErrorKind: h.lastErrorKind,
+      lastStatusAt: h.lastStatusAt,
+    };
+  });
+}
+
+export function resetProviderCooldowns(): void {
+  healthMap.clear();
+}
+
 export async function callOpenAiCompatibleJson(params: {
   endpoint: string;
   apiKey: string;
@@ -251,8 +439,10 @@ export async function callOpenAiCompatibleJson(params: {
   });
 
   if (!res.ok) {
+    const retryAfter = res.headers.get("retry-after");
     const snippet = (await res.text().catch(() => "")).slice(0, 180);
-    throw new Error(`HTTP ${res.status}: ${snippet || res.statusText}`);
+    const suffix = retryAfter ? ` (retry-after: ${retryAfter})` : "";
+    throw new Error(`HTTP ${res.status}${suffix}: ${snippet || res.statusText}`);
   }
 
   const data = (await res.json()) as {
@@ -290,8 +480,10 @@ export async function callPollinationsJson(params: {
   });
 
   if (!res.ok) {
+    const retryAfter = res.headers.get("retry-after");
     const snippet = (await res.text().catch(() => "")).slice(0, 180);
-    throw new Error(`HTTP ${res.status}: ${snippet || res.statusText}`);
+    const suffix = retryAfter ? ` (retry-after: ${retryAfter})` : "";
+    throw new Error(`HTTP ${res.status}${suffix}: ${snippet || res.statusText}`);
   }
 
   const rawText = await res.text();

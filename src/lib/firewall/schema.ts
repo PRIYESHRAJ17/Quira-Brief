@@ -198,6 +198,20 @@ export interface FirewallAudit {
     stage3Firewall: number;
     total: number;
   };
+  providerHealth?: Array<{
+    id: string;
+    tier: number;
+    provider: string;
+    hits: number;
+    successes: number;
+    errors: number;
+    consecutiveFailures: number;
+    avgLatencyMs: number;
+    lastLatencyMs: number | null;
+    cooldownRemainingSec: number;
+    lastErrorKind: string | null;
+    lastStatusAt: string | null;
+  }>;
 }
 
 export type KickoffVerdict =
@@ -285,6 +299,34 @@ export interface PiiMaskResult {
   totalMasked: number;
 }
 
+export interface BriefVersionSnapshot {
+  version: number;
+  createdAt: string;
+  label: string;
+  reason:
+    | "initial"
+    | "resolve_claim"
+    | "resolve_conflict"
+    | "resolve_trap"
+    | "tag_span"
+    | "edit_brief"
+    | "answer_question"
+    | "rollback";
+  readinessScore: number;
+  verdict: KickoffVerdict;
+  dimensionScores: Record<BriefDimension, number>;
+  briefValues: Record<BriefDimension, string>;
+  unresolvedConflicts: number;
+  confirmedCount: number;
+  unclearCount: number;
+  missingCount: number;
+  claims: VerifiedClaim[];
+  conflicts: ConflictPair[];
+  dependencyTraps: DependencyTrap[];
+  questions: ClientQuestion[];
+  briefEdits: Partial<Record<BriefDimension, string>>;
+}
+
 export interface BriefSession {
   id: string;
   title: string;
@@ -307,6 +349,7 @@ export interface BriefSession {
   checklistOverrides: Record<string, boolean>;
   readiness: ReadinessBreakdown;
   audit: FirewallAudit;
+  versions?: BriefVersionSnapshot[];
 }
 
 /**

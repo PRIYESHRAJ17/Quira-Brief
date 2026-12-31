@@ -9,14 +9,20 @@ import {
   type SseStageEvent,
 } from "@/lib/ai";
 import {
+  appendVersionSnapshot,
+  buildRollbackSession,
   compileBriefArtifacts,
   computeReadiness,
+  createVersionSnapshot,
   detectDependencyTraps,
+  ensureVersions,
   maskPii,
   normalizeSourceText,
   scanVagueness,
+  verifyRevisionAgainstFindings,
   type BriefDimension,
   type BriefSession,
+  type BriefVersionSnapshot,
   type VerifiedClaim,
 } from "@/lib/firewall";
 import {
@@ -27,7 +33,7 @@ import {
 } from "@/lib/storage/indexeddb";
 
 export type WorkbenchView = "intake" | "workbench";
-export type WorkbenchTab = "triage" | "brief" | "checklist" | "questions";
+export type WorkbenchTab = "triage" | "brief" | "checklist" | "questions" | "prompt";
 export type EngineMode = "auto" | "local";
 
 export interface ActiveCitation {
@@ -148,6 +154,7 @@ export function useBriefWorkbench() {
   const abortRef = useRef<AbortController | null>(null);
   const responseCacheRef = useRef<Map<string, AnalyzeCompletePayload>>(new Map());
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const editSnapshotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -169,6 +176,7 @@ export function useBriefWorkbench() {
     return () => {
       abortRef.current?.abort();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (editSnapshotTimerRef.current) clearTimeout(editSnapshotTimerRef.current);
     };
   }, []);
 
@@ -195,6 +203,11 @@ export function useBriefWorkbench() {
     if (!activeSession) return null;
     return compileBriefArtifacts(activeSession);
   }, [activeSession]);
+
+  const revisionGate = useMemo(() => {
+    if (!activeSession || !compiledArtifacts) return null;
+    return verifyRevisionAgainstFindings(activeSession, compiledArtifacts);
+  }, [activeSession, compiledArtifacts]);
 
   const persistSession = useCallback(async (next: BriefSession) => {
     setActiveSession(next);
@@ -261,6 +274,9 @@ export function useBriefWorkbench() {
             piiMaskedTokens,
           },
         };
+        session.versions = [
+          createVersionSnapshot(session, 1, "initial", "Initial compiled brief"),
+        ];
         await persistSession(session);
         setActiveTab("triage");
         setView("workbench");
@@ -336,6 +352,9 @@ export function useBriefWorkbench() {
           readiness: complete.readiness,
           audit: complete.audit,
         };
+        session.versions = [
+          createVersionSnapshot(session, 1, "initial", "Initial compiled brief"),
+        ];
 
         await persistSession(session);
         setActiveTab("triage");
@@ -368,15 +387,28 @@ export function useBriefWorkbench() {
   }, [showToast]);
 
   const mutateActiveSession = useCallback(
-    (updater: (session: BriefSession) => BriefSession) => {
+    (
+      updater: (session: BriefSession) => BriefSession,
+      snapshot?: { reason: BriefVersionSnapshot["reason"]; label: string }
+    ) => {
       setActiveSession((prev) => {
         if (!prev) return prev;
         const updatedBase = updater(prev);
-        const next: BriefSession = {
+        const withReadiness: BriefSession = {
           ...updatedBase,
           readiness: computeReadiness(updatedBase.claims, updatedBase.conflicts),
           updatedAt: new Date().toISOString(),
         };
+        const next: BriefSession = snapshot
+          ? {
+              ...withReadiness,
+              versions: appendVersionSnapshot(
+                { ...withReadiness, versions: ensureVersions(prev) },
+                snapshot.reason,
+                snapshot.label
+              ),
+            }
+          : withReadiness;
         setSavedSessions((list) => [next, ...list.filter((s) => s.id !== next.id)]);
         void saveBriefSession(next);
         return next;
@@ -406,7 +438,7 @@ export function useBriefWorkbench() {
           };
         });
         return { ...s, claims };
-      });
+      }, { reason: "resolve_claim", label: "Confirmed requirement" });
       setHoveredLiftPoints(0);
       showToast("Requirement confirmed & readiness updated");
     },
@@ -425,7 +457,7 @@ export function useBriefWorkbench() {
           q.linkedConflictId === conflictId ? { ...q, answered: true } : q
         );
         return { ...s, conflicts, questions };
-      });
+      }, { reason: "resolve_conflict", label: "Resolved conflict (−15 pts lifted)" });
       setHoveredLiftPoints(0);
       showToast("Conflict resolved — −15 pt penalty lifted");
     },
@@ -444,7 +476,7 @@ export function useBriefWorkbench() {
           q.linkedTrapId === trapId ? { ...q, answered: true } : q
         );
         return { ...s, dependencyTraps, questions };
-      });
+      }, { reason: "resolve_trap", label: "Resolved hidden dependency trap" });
       showToast("Hidden dependency resolved");
     },
     [mutateActiveSession, showToast]
@@ -491,6 +523,9 @@ export function useBriefWorkbench() {
                 impactPoints: 8,
               };
         return { ...s, claims: [...s.claims, newClaim] };
+      }, {
+        reason: "tag_span",
+        label: status === "confirmed" ? `Tagged quote in ${dim}` : `Flagged unclear span in ${dim}`,
       });
       setActiveCitation({
         id: `tag-${start}-${end}`,
@@ -515,6 +550,29 @@ export function useBriefWorkbench() {
         ...s,
         briefEdits: { ...s.briefEdits, [dim]: value },
       }));
+      if (editSnapshotTimerRef.current) clearTimeout(editSnapshotTimerRef.current);
+      editSnapshotTimerRef.current = setTimeout(() => {
+        setActiveSession((prev) => {
+          if (!prev) return prev;
+          const existing = ensureVersions(prev);
+          const latest = existing[existing.length - 1];
+          const currentVal = prev.briefEdits[dim] ?? "";
+          const prevVal = latest?.briefEdits[dim] ?? "";
+          if (currentVal === prevVal) return prev;
+          const next: BriefSession = {
+            ...prev,
+            versions: appendVersionSnapshot(
+              { ...prev, versions: existing },
+              "edit_brief",
+              `Edited ${dim.replace(/_/g, " ")}`
+            ),
+            updatedAt: new Date().toISOString(),
+          };
+          setSavedSessions((list) => [next, ...list.filter((s) => s.id !== next.id)]);
+          void saveBriefSession(next);
+          return next;
+        });
+      }, 900);
     },
     [mutateActiveSession]
   );
@@ -592,10 +650,25 @@ export function useBriefWorkbench() {
         }
 
         return { ...s, questions, conflicts, dependencyTraps, claims };
-      });
+      }, { reason: "answer_question", label: "Applied client reply" });
       showToast("Reply applied — brief & readiness synced");
     },
     [mutateActiveSession, showToast]
+  );
+
+  const rollbackToVersion = useCallback(
+    (targetVersion: number) => {
+      if (!activeSession) return;
+      if (editSnapshotTimerRef.current) clearTimeout(editSnapshotTimerRef.current);
+      const restored = buildRollbackSession(activeSession, targetVersion);
+      if (!restored) return;
+      setActiveSession(restored);
+      setSavedSessions((list) => [restored, ...list.filter((s) => s.id !== restored.id)]);
+      void saveBriefSession(restored);
+      setHoveredLiftPoints(0);
+      showToast(`Restored v${targetVersion} as new immutable snapshot`);
+    },
+    [activeSession, showToast]
   );
 
   const loadSession = useCallback(
@@ -675,6 +748,7 @@ export function useBriefWorkbench() {
     setHoveredLiftPoints,
     livePreview,
     compiledArtifacts,
+    revisionGate,
     toastMessage,
     showToast,
     isPayloadModalOpen,
@@ -693,6 +767,7 @@ export function useBriefWorkbench() {
     toggleChecklistItem,
     toggleQuestionIncluded,
     markQuestionAnswered,
+    rollbackToVersion,
     loadSession,
     removeSession,
     wipePrivacyData,

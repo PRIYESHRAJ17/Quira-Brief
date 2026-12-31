@@ -15,6 +15,7 @@ import { AuditTriageTab } from "@/components/AuditTriageTab";
 import { StrictBriefTab } from "@/components/StrictBriefTab";
 import { ChecklistTab } from "@/components/ChecklistTab";
 import { QuestionsTab } from "@/components/QuestionsTab";
+import { PromptPackTab } from "@/components/PromptPackTab";
 import {
   FirewallProofModal,
   PayloadInspectorModal,
@@ -128,6 +129,13 @@ export default function HomePage() {
         ? wb.activeSession.questions.filter((q) => !q.answered).length
         : undefined,
     },
+    {
+      id: "prompt",
+      num: "05",
+      label: "Prompt Pack",
+      shortLabel: "Prompts",
+      badge: wb.revisionGate && wb.revisionGate.blockerCount > 0 ? wb.revisionGate.blockerCount : undefined,
+    },
   ];
 
   return (
@@ -210,7 +218,7 @@ export default function HomePage() {
                   <div
                     role="tablist"
                     aria-label="Brief Workbench Tabs"
-                    className="mb-5 flex flex-nowrap overflow-x-auto border-b border-[var(--line)]"
+                    className="mb-5 flex flex-nowrap overflow-x-auto border-b border-[var(--line)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   >
                     {tabItems.map((tab) => {
                       const active = wb.activeTab === tab.id;
@@ -255,10 +263,11 @@ export default function HomePage() {
                     />
                   )}
 
-                  {wb.activeTab === "brief" && (
+                  {wb.activeTab === "brief" && wb.revisionGate && (
                     <StrictBriefTab
                       session={wb.activeSession}
                       artifacts={wb.compiledArtifacts}
+                      revisionGate={wb.revisionGate}
                       onEditField={wb.updateBriefEdit}
                       onNotify={wb.showToast}
                     />
@@ -279,6 +288,16 @@ export default function HomePage() {
                       artifacts={wb.compiledArtifacts}
                       onToggleIncluded={wb.toggleQuestionIncluded}
                       onMarkAnswered={wb.markQuestionAnswered}
+                      onNotify={wb.showToast}
+                    />
+                  )}
+
+                  {wb.activeTab === "prompt" && wb.revisionGate && (
+                    <PromptPackTab
+                      session={wb.activeSession}
+                      artifacts={wb.compiledArtifacts}
+                      revisionGate={wb.revisionGate}
+                      onRollback={wb.rollbackToVersion}
                       onNotify={wb.showToast}
                     />
                   )}

@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   CLOUD_PROVIDER_TIERS,
   extractJsonObjectText,
   getEligibleCloudTiers,
   isHostRateLimitError,
+  resetProviderCooldowns,
   runDualAgentExtraction,
   type FetchLike,
 } from "@/lib/ai";
@@ -61,6 +62,10 @@ function okTextResponse(body: string): Response {
 }
 
 describe("Wave 6 — 7-Tier AI Failover Chain", () => {
+  beforeEach(() => {
+    resetProviderCooldowns();
+  });
+
   it("registers the exact 6 cloud tiers in priority order before Tier 7 local engine", () => {
     expect(CLOUD_PROVIDER_TIERS.map((t) => `${t.tier}:${t.id}`)).toEqual([
       "1:gemini-3.5-flash-lite",

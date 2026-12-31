@@ -9,3 +9,6 @@ export * from "./readiness";
 export * from "./brief-compiler";
 export * from "./fallback";
 export * from "./proof-bench";
+export * from "./versioning";
+export * from "./revision-gate";
+export * from "./bundle-export";

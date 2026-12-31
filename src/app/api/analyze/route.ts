@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   AnalyzeRequestSchema,
   formatSseEvent,
+  getProviderHealthSnapshot,
   runDualAgentExtraction,
   type AnalyzeCompletePayload,
   type AnalyzeErrorResponse,
@@ -318,6 +319,7 @@ export async function POST(request: Request): Promise<Response> {
 
         provisionalFirewall.audit.stageTimingsMs.stage3Firewall = stage3Ms;
         provisionalFirewall.audit.stageTimingsMs.total = totalMs;
+        provisionalFirewall.audit.providerHealth = getProviderHealthSnapshot();
 
         safeEnqueue("stage", {
           stage: "stage3_firewall",

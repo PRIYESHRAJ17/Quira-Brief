@@ -19,6 +19,9 @@ import {
   extractJsonObjectText,
   getEligibleCloudTiers,
   isHostRateLimitError,
+  isTierInCooldown,
+  recordTierFailure,
+  recordTierSuccess,
   resolveProviderKeys,
   type CloudProviderId,
   type FetchLike,
@@ -288,6 +291,10 @@ async function callSevenTierChainWithValidation<T>(params: {
       lastError = new Error("Cloud AI failover time budget reached.");
       break;
     }
+    // Skip tiers currently inside exponential cooldown window (rate-limit/auth/outage backoff)
+    if (isTierInCooldown(tier.id)) {
+      continue;
+    }
     // Skip sibling tiers on a provider whose API key already failed 401/403
     if (authFailedProviders.has(tier.provider)) {
       continue;
@@ -298,6 +305,7 @@ async function callSevenTierChainWithValidation<T>(params: {
     }
 
     const timeoutMs = Math.min(params.timeoutOverrideMs ?? tier.timeoutMs, remainingBudgetMs);
+    const tierStartMs = performance.now();
 
     try {
       const rawText = await runWithTimeout(
@@ -355,9 +363,11 @@ async function callSevenTierChainWithValidation<T>(params: {
 
       const parsedJson: unknown = JSON.parse(extractJsonObjectText(rawText || "{}"));
       const validated = params.schema.parse(parsedJson);
+      recordTierSuccess(tier.id, performance.now() - tierStartMs);
       return { data: validated, modelUsed: tier.id };
     } catch (err) {
       lastError = err;
+      recordTierFailure(tier, err, performance.now() - tierStartMs);
       if (params.signal?.aborted) {
         break;
       }
@@ -370,7 +380,7 @@ async function callSevenTierChainWithValidation<T>(params: {
     }
   }
 
-  throw lastError ?? new Error("All 6 cloud AI tiers failed.");
+  throw lastError ?? new Error("All eligible cloud AI tiers are in cooldown or rate limited.");
 }
 
 function createSdkGenerateJson(apiKey: string): GenerateJsonFn {
