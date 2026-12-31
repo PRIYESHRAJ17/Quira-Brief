@@ -423,6 +423,7 @@ export function PromptPackTab({
         grillAnswersBlock: grillSummary.block,
         grillGoalOverride,
         grillAnsweredCount: grillSummary.answeredCount,
+        grillTotalCount: grillSummary.totalCount,
       }),
     [
       session,
@@ -445,6 +446,7 @@ export function PromptPackTab({
       refinementNotes,
       grillSummary.block,
       grillSummary.answeredCount,
+      grillSummary.totalCount,
       grillGoalOverride,
     ]
   );
@@ -554,6 +556,7 @@ export function PromptPackTab({
       grillAnswersBlock: grillSummary.block,
       grillGoalOverride,
       grillAnsweredCount: grillSummary.answeredCount,
+      grillTotalCount: grillSummary.totalCount,
       isMetaOptimized: true,
       overrideContent: activeDisplayedPrompt,
     }).quality;
@@ -583,6 +586,7 @@ export function PromptPackTab({
     grillSummary.block,
     grillGoalOverride,
     grillSummary.answeredCount,
+    grillSummary.totalCount,
     activeDisplayedPrompt,
   ]);
 
@@ -697,6 +701,7 @@ export function PromptPackTab({
       grillAnswersBlock: grillSummary.block,
       grillGoalOverride,
       grillAnsweredCount: grillSummary.answeredCount,
+      grillTotalCount: grillSummary.totalCount,
       isMetaOptimized: true,
       overrideContent: res.optimizedPrompt,
     }).quality;

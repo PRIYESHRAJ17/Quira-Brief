@@ -135,6 +135,7 @@ export interface PromptCompileOptions {
   grillAnswersBlock?: string;
   grillGoalOverride?: string;
   grillAnsweredCount?: number;
+  grillTotalCount?: number;
   isMetaOptimized?: boolean;
   /** Optional text override used strictly to re-score an optimized/rewritten prompt against the same brief context. */
   overrideContent?: string;
@@ -964,6 +965,8 @@ export function scoreCompiledPrompt(
 
   const settledDims = ctx.revisionGate.fields.filter((f) => !f.blocksRelease).length;
   const grillAnswered = ctx.options.grillAnsweredCount ?? 0;
+  const grillTotal = Math.max(1, ctx.options.grillTotalCount ?? 10);
+  const grillAllDone = grillAnswered >= grillTotal && grillTotal >= 8;
 
   // Unique quantified precision metrics across confirmed specs, expected results & Grill-Me answers
   const quantSource = [
@@ -1000,7 +1003,13 @@ export function scoreCompiledPrompt(
     } else {
       const dimPts = Math.round((settledDims / 6) * 12);
       const interviewPts =
-        grillAnswered >= 10 ? 5 : grillAnswered >= 6 ? 3 : grillAnswered >= 3 ? 1 : 0;
+        grillAllDone || grillAnswered >= 10
+          ? 5
+          : grillAnswered >= 6
+            ? 3
+            : grillAnswered >= 3
+              ? 1
+              : 0;
       const depthPts = quantCount >= 3 ? 3 : quantCount >= 1 ? 1 : 0;
       grounding = Math.min(20, dimPts + interviewPts + depthPts);
     }
@@ -1113,7 +1122,9 @@ export function scoreCompiledPrompt(
     /<refinement_directives>[\s\S]{10,}<\/refinement_directives>/i.test(content);
   const refinementPts = hasRefinementPass ? 3 : 0;
   const deepCraftPts =
-    grillAnswered >= 8 || (Boolean(ctx.options.isMetaOptimized) && ctx.quotedConfirmedCount >= 3)
+    grillAllDone ||
+    grillAnswered >= 8 ||
+    (Boolean(ctx.options.isMetaOptimized) && ctx.quotedConfirmedCount >= 3)
       ? 3
       : grillAnswered >= 4 || Boolean(ctx.options.isMetaOptimized)
         ? 1

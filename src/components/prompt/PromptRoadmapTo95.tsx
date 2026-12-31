@@ -239,15 +239,36 @@ export function PromptRoadmapTo95({
   }
 
   if (steps.length === 0) {
-    steps.push({
-      id: "polish-grill",
-      title: "Deepen personalization with /grill-me",
-      detail: "Answer remaining Grill-Me Qs or re-optimize to clear the remaining gap to 95+ A+.",
-      impact: `+${Math.max(1, 95 - quality.totalScore)} pts`,
-      cta: "Open /grill-me →",
-      onClick: onOpenGrill,
-      icon: "grill",
-    });
+    const needed = Math.max(1, 95 - quality.totalScore);
+    if (unansweredGrillCount > 0) {
+      steps.push({
+        id: "polish-grill",
+        title: `Answer ${unansweredGrillCount} remaining Grill-Me Q(s)`,
+        detail: "Complete remaining interview questions to unlock full grounding & craft credit.",
+        impact: `+${needed} pts`,
+        cta: "Open /grill-me →",
+        onClick: onOpenGrill,
+        icon: "grill",
+      });
+    } else {
+      const lowestAxis = [...quality.axes]
+        .filter((a) => a.score < a.maxScore)
+        .sort((a, b) => a.score / a.maxScore - b.score / b.maxScore)[0];
+      const isClarityLow = lowestAxis?.id === "clarity";
+      steps.push({
+        id: "polish-metrics",
+        title: isClarityLow
+          ? "Add concrete quantified metrics / SLAs to clear 95+"
+          : `Strengthen ${lowestAxis?.label ?? "spec precision"} (${lowestAxis ? `${lowestAxis.score}/${lowestAxis.maxScore}` : "remaining gap"})`,
+        detail: isClarityLow
+          ? "All Grill-Me questions are already answered. Add ≥4 measurable targets (e.g. 390px, 60fps, >= 90, 7 days, 2 rounds) inside Expected Results or Brief edits."
+          : `All Grill-Me questions are already answered. Tighten line budget or refine ${lowestAxis?.label ?? "your specification"} to clear the final +${needed} pts.`,
+        impact: `+${needed} pts`,
+        cta: "Review Vars & Contract →",
+        onClick: onOpenVars,
+        icon: "vars",
+      });
+    }
   }
 
   const ptsNeeded = Math.max(0, 95 - quality.totalScore);

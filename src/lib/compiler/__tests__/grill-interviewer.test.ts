@@ -364,6 +364,33 @@ describe("Wave 7 v3 · Interactive /grill-me 10-Q Adaptive Interviewer", () => {
     });
     expect(finalEarned.quality.totalScore).toBeGreaterThanOrEqual(95);
     expect(finalEarned.quality.grade).toBe("A+");
+
+    // Answering 9/9 AI-generated questions receives full 5/5 interview credit (identical to 10/10!)
+    const nineOfNine = compileVerifiedPrompt(syncedP2, sArt, sGate, {
+      target: "universal",
+      mode: "strict",
+      includeQuotes: true,
+      includeExclusions: true,
+      includeAcceptanceChecks: true,
+      includeFollowUps: true,
+      rehydratePii: false,
+      wizardIds: ["role", "evidence", "reasoning", "output", "guardrails"],
+      includeExamples: true,
+      variableBindings: { TARGET_AUDIENCE: "B2B SaaS founders & product leads" },
+      expectedResults,
+      refinementNotes: [refinementInstruction],
+      grillAnswersBlock: grillSummary.block,
+      grillAnsweredCount: 9,
+      grillTotalCount: 9,
+      isMetaOptimized: true,
+      overrideContent: opt.optimizedPrompt,
+    });
+    const tenGrounding = finalEarned.quality.axes.find((a) => a.id === "grounding")?.score;
+    const nineGrounding = nineOfNine.quality.axes.find((a) => a.id === "grounding")?.score;
+    expect(nineGrounding).toBe(20);
+    expect(nineGrounding).toBe(tenGrounding);
+    expect(nineOfNine.quality.totalScore).toBeGreaterThanOrEqual(95);
+    expect(nineOfNine.quality.grade).toBe("A+");
   });
 
   it("scrubVaguePhrases removes 100% of vagueness-lexicon hits and placeholder stubs", () => {
