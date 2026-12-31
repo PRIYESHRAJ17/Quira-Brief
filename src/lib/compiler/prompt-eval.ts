@@ -74,17 +74,55 @@ export function runPromptEval(params: RunPromptEvalParams): PromptEvalReport {
   const { content, session, targetId, lineBudget, isLockedStopMode, rehydratePii } = params;
   const lineCount = content.split("\n").length;
 
-  // 1. quote_traceable — every confirmed quote claim must include [start:end] offset when quotes expected
+  // 1. quote_traceable — supports both inline `**[CONFIRMED]** ... quote [start:end]:`
+  //    AND reformatted `<verified_quotes>` / `- quote [start:end]:` lines.
   const confirmedClaims = session.claims.filter((c) => c.status === "confirmed");
   const quotedConfirmed = confirmedClaims.filter((c) => c.provenance === "quote" && c.evidence);
-  const confirmedOffsetMatches = content
-    .split("\n")
-    .filter((line) => /\*\*\[CONFIRMED/i.test(line) && /quote \[\d+:\d+\]/.test(line)).length;
-  const offsetMatches = Math.min(confirmedOffsetMatches, quotedConfirmed.length);
+  const confirmedOffsetsSet = new Set(
+    quotedConfirmed
+      .map((c) => (c.evidence ? `${c.evidence.start}:${c.evidence.end}` : ""))
+      .filter(Boolean)
+  );
+  const matchedConfirmedOffsets = new Set<string>();
+  const inlineConfirmedOffsetMatches = new Set<string>();
+  const allOffsetRegex = /quote\s*\[(\d+:\d+)\]/gi;
+
+  // Scan inside <verified_quotes>...</verified_quotes> blocks first
+  const verifiedQuotesBlocks = Array.from(
+    content.matchAll(/<verified_quotes>([\s\S]*?)<\/verified_quotes>/gi)
+  ).map((m) => m[1] ?? "");
+  for (const block of verifiedQuotesBlocks) {
+    for (const m of block.matchAll(allOffsetRegex)) {
+      const spanKey = m[1]!;
+      if (confirmedOffsetsSet.has(spanKey)) matchedConfirmedOffsets.add(spanKey);
+    }
+  }
+
+  for (const line of content.split("\n")) {
+    const isConfirmedLine = /\*\*\[CONFIRMED/i.test(line);
+    const isStandaloneQuoteBullet = /^\s*[-*•]\s*quote\s*\[\d+:\d+\]\s*:/i.test(line);
+    if (!isConfirmedLine && !isStandaloneQuoteBullet) continue;
+    for (const m of line.matchAll(allOffsetRegex)) {
+      const spanKey = m[1]!;
+      if (isConfirmedLine) inlineConfirmedOffsetMatches.add(spanKey);
+      if (confirmedOffsetsSet.has(spanKey)) {
+        matchedConfirmedOffsets.add(spanKey);
+      } else if (isStandaloneQuoteBullet) {
+        // Fallback when offsets were shifted/formatted outside confirmedClaims set
+        inlineConfirmedOffsetMatches.add(spanKey);
+      }
+    }
+  }
+
+  const uniqueOffsetCount = Math.max(
+    matchedConfirmedOffsets.size,
+    inlineConfirmedOffsetMatches.size
+  );
+  const offsetMatches = Math.min(uniqueOffsetCount, quotedConfirmed.length);
   const allTraceable =
     quotedConfirmed.length === 0
       ? true
-      : confirmedOffsetMatches >= Math.min(quotedConfirmed.length, confirmedClaims.length);
+      : uniqueOffsetCount >= Math.min(quotedConfirmed.length, confirmedClaims.length);
   const a1: EvalAssertionResult = {
     id: "quote_traceable",
     label: "Quote Traceability",

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AlertTriangle, Copy, Lock, Printer, ShieldCheck, Wand2 } from "lucide-react";
 import {
   formatBriefAsMarkdown,
+  humanizePiiTokens,
   lintBriefText,
   openPrintableBrief,
   rehydrateText,
@@ -86,10 +87,17 @@ export function StrictBriefTab({
   );
   const hasOpenTbc = revisionGate.fields.some((f) => f.status === "OPEN_TBC");
 
+  const formatFieldText = (raw: string): string =>
+    clientSafe && session.piiMap.length > 0
+      ? rehydrateText(raw, session.piiMap, { includeSecrets: false })
+      : humanizePiiTokens(raw);
+
   const handleCopy = async () => {
     let md = formatBriefAsMarkdown(session, artifacts, clientSafe);
     if (clientSafe && session.piiMap.length > 0) {
-      md = rehydrateText(md, session.piiMap);
+      md = rehydrateText(md, session.piiMap, { includeSecrets: false });
+    } else {
+      md = humanizePiiTokens(md);
     }
     try {
       await navigator.clipboard.writeText(md);
@@ -269,14 +277,14 @@ export function StrictBriefTab({
 
                 {field.evidenceQuote && !clientSafe && (
                   <span className="max-w-[260px] truncate font-mono text-[10px] text-[var(--ink-2)]">
-                    ref: “{field.evidenceQuote}”
+                    ref: “{humanizePiiTokens(field.evidenceQuote)}”
                   </span>
                 )}
               </div>
 
               <textarea
                 rows={2}
-                value={field.value}
+                value={formatFieldText(field.value)}
                 onChange={(e) => onEditField(field.dim, e.target.value)}
                 aria-label={`${field.label} brief field`}
                 className={`w-full resize-y border p-3 font-sans text-[13px] leading-relaxed outline-none transition-colors ${
@@ -350,7 +358,7 @@ export function StrictBriefTab({
                 className="flex items-start gap-2.5 text-[12px] leading-relaxed text-[var(--ink)]"
               >
                 <span className="mt-1.5 inline-block h-1.5 w-1.5 shrink-0 bg-[var(--acc)]" />
-                <span>{clause.text}</span>
+                <span>{formatFieldText(clause.text)}</span>
               </li>
             ))}
           </ul>

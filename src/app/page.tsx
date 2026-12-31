@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useBriefWorkbench, type WorkbenchTab } from "@/hooks/useBriefWorkbench";
-import { formatBriefAsMarkdown, rehydrateText } from "@/lib/firewall";
+import { formatBriefAsMarkdown, humanizePiiTokens, rehydrateText } from "@/lib/firewall";
 import { CurtainPreloader } from "@/components/CurtainPreloader";
 import { OrangeCursor } from "@/components/OrangeCursor";
 import { ScrollCometThread } from "@/components/ScrollCometThread";
@@ -78,6 +78,8 @@ export default function HomePage() {
     const shouldRehydrate = Boolean(wb.activeSession.promptStudioState?.rehydratePii);
     if (shouldRehydrate && wb.activeSession.piiMap.length > 0) {
       md = rehydrateText(md, wb.activeSession.piiMap, { includeSecrets: false });
+    } else {
+      md = humanizePiiTokens(md);
     }
     try {
       await navigator.clipboard.writeText(md);
@@ -233,39 +235,45 @@ export default function HomePage() {
                 </div>
 
                 <div className="lg:col-span-7">
-                  <div
-                    role="tablist"
-                    aria-label="Brief Workbench Tabs"
-                    className="mb-5 flex flex-nowrap overflow-x-auto border-b border-[var(--line)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                  >
-                    {tabItems.map((tab) => {
-                      const active = wb.activeTab === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          role="tab"
-                          type="button"
-                          aria-selected={active}
-                          onClick={() => wb.setActiveTab(tab.id)}
-                          className={`relative -mb-[1px] inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-3 font-mono text-[11px] uppercase tracking-[0.04em] whitespace-nowrap transition-colors xl:px-4 ${
-                            active
-                              ? "border-[var(--acc)] bg-[var(--paper)] font-semibold text-[var(--ink)]"
-                              : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"
-                          }`}
-                        >
-                          <span className={active ? "text-[var(--acc)]" : "text-[var(--ink-off)]"}>
-                            {tab.num}
-                          </span>
-                          <span className="hidden xl:inline">{tab.label}</span>
-                          <span className="xl:hidden">{tab.shortLabel}</span>
-                          {tab.badge !== undefined && tab.badge > 0 && (
-                            <span className="num border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 text-[9px] text-[var(--ink)]">
-                              {tab.badge}
+                  <div className="relative mb-5">
+                    <div
+                      role="tablist"
+                      aria-label="Brief Workbench Tabs"
+                      className="flex flex-nowrap overflow-x-auto border-b border-[var(--line)] pr-6 sm:pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    >
+                      {tabItems.map((tab) => {
+                        const active = wb.activeTab === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            role="tab"
+                            type="button"
+                            aria-selected={active}
+                            title={`${tab.num} ${tab.label}`}
+                            onClick={() => wb.setActiveTab(tab.id)}
+                            className={`relative -mb-[1px] inline-flex shrink-0 items-center gap-1 border-b-2 px-2.5 py-2.5 font-mono text-[10px] uppercase tracking-[0.02em] whitespace-nowrap transition-colors sm:gap-1.5 sm:px-3 sm:py-3 sm:text-[10.5px] xl:px-3 xl:text-[10.5px] ${
+                              active
+                                ? "border-[var(--acc)] bg-[var(--paper)] font-semibold text-[var(--ink)]"
+                                : "border-transparent text-[var(--ink-2)] hover:text-[var(--ink)]"
+                            }`}
+                          >
+                            <span className={active ? "text-[var(--acc)]" : "text-[var(--ink-off)]"}>
+                              {tab.num}
                             </span>
-                          )}
-                        </button>
-                      );
-                    })}
+                            <span>{tab.shortLabel}</span>
+                            {tab.badge !== undefined && tab.badge > 0 && (
+                              <span className="num border border-[var(--line)] bg-[var(--bg)] px-1 py-0.5 text-[9px] text-[var(--ink)]">
+                                {tab.badge}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--bg)] to-transparent sm:hidden"
+                    />
                   </div>
 
                   {wb.activeTab === "triage" && (
@@ -384,7 +392,7 @@ export default function HomePage() {
         <div
           role="status"
           aria-live="polite"
-          className="dark tick tick-acc fixed bottom-3 left-3 right-3 z-[80] bg-[var(--dark)] px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--dark-ink)] sm:bottom-5 sm:left-auto sm:right-5 sm:max-w-md"
+          className="dark tick tick-acc fixed bottom-3 left-3 right-3 z-[90] bg-[var(--dark)] px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.04em] text-[var(--dark-ink)] sm:bottom-5 sm:left-auto sm:right-5 sm:max-w-md"
         >
           <span className="mr-2 inline-block h-1.5 w-1.5 bg-[var(--acc)]" />
           {wb.toastMessage}

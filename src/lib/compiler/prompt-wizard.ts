@@ -35,7 +35,7 @@ export const WIZARD_OPTIONS: readonly WizardOptionSpec[] = [
     why: "Forces extracting verbatim quotes first before reasoning, cutting unsupported claims dramatically.",
     defaultOn: true,
     guidanceText:
-      "Step A: quote the exact supporting span(s) verbatim first. Step B: derive conclusions strictly from those quotes — retract any claim that lacks a quote and mark it `[]`.",
+      "Step A: quote the exact supporting span(s) verbatim first. Step B: derive conclusions strictly from those quotes — retract any claim that lacks a quote and mark it `[UNVERIFIED — QUOTE REQUIRED]`.",
   },
   {
     id: "reasoning",

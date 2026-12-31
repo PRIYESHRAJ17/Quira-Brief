@@ -42,6 +42,7 @@ import {
   compileBriefArtifacts,
   computeReadiness,
   ensureVersions,
+  humanizePiiTokens,
   maskPii,
   verifyRevisionAgainstFindings,
   type BriefDimension,
@@ -372,6 +373,7 @@ export function PromptPackTab({
       includeAcceptanceChecks,
       includeFollowUps,
       rehydratePii,
+      humanizePii: !rehydratePii,
       cursorGlobs,
       cursorAlwaysApply,
       variableBindings,
@@ -413,6 +415,7 @@ export function PromptPackTab({
         includeAcceptanceChecks,
         includeFollowUps,
         rehydratePii,
+        humanizePii: !rehydratePii,
         cursorGlobs,
         cursorAlwaysApply,
         variableBindings,
@@ -546,6 +549,7 @@ export function PromptPackTab({
       includeAcceptanceChecks,
       includeFollowUps,
       rehydratePii,
+      humanizePii: !rehydratePii,
       cursorGlobs,
       cursorAlwaysApply,
       variableBindings,
@@ -669,20 +673,8 @@ export function PromptPackTab({
     }
   };
 
-  const handleOptimizeLocal = (customRefinement?: string) => {
-    const refText = customRefinement ?? refinementNotes.join("; ");
-    const res = runLocalMetaOptimizer({
-      compiledPrompt: maskPii(compiled.content).maskedText,
-      rawSource: maskPii(session.maskedSource).maskedText,
-      verifiedQuotes,
-      targetId: target,
-      modelFamily,
-      mode,
-      isLockedStopMode: compiled.isLockedStopMode,
-      expectedResults,
-      refinementInstruction: refText,
-    });
-    const honestOptQuality = compileVerifiedPrompt(session, artifacts, revisionGate, {
+  const scoreOptimizedText = (candidateText: string): number =>
+    compileVerifiedPrompt(session, artifacts, revisionGate, {
       target,
       mode,
       modelFamily,
@@ -691,6 +683,7 @@ export function PromptPackTab({
       includeAcceptanceChecks,
       includeFollowUps,
       rehydratePii,
+      humanizePii: !rehydratePii,
       cursorGlobs,
       cursorAlwaysApply,
       variableBindings,
@@ -703,8 +696,26 @@ export function PromptPackTab({
       grillAnsweredCount: grillSummary.answeredCount,
       grillTotalCount: grillSummary.totalCount,
       isMetaOptimized: true,
-      overrideContent: res.optimizedPrompt,
-    }).quality;
+      overrideContent: candidateText,
+    }).quality.totalScore;
+
+  const sanitizeForOptimizer = (text: string): string =>
+    !rehydratePii ? humanizePiiTokens(maskPii(text).maskedText) : maskPii(text).maskedText;
+
+  const handleOptimizeLocal = (customRefinement?: string) => {
+    const refText = customRefinement ?? refinementNotes.join("; ");
+    const res = runLocalMetaOptimizer({
+      compiledPrompt: sanitizeForOptimizer(compiled.content),
+      rawSource: sanitizeForOptimizer(session.maskedSource),
+      verifiedQuotes: verifiedQuotes.map((q) => sanitizeForOptimizer(q)),
+      targetId: target,
+      modelFamily,
+      mode,
+      isLockedStopMode: compiled.isLockedStopMode,
+      expectedResults,
+      refinementInstruction: refText,
+    });
+    const honestScore = scoreOptimizedText(res.optimizedPrompt);
     const entry: CachedOptimizedPromptState = {
       cacheKey: optimizeCacheKey,
       prompt: res.optimizedPrompt,
@@ -713,8 +724,9 @@ export function PromptPackTab({
       verifierStatus: res.verifierStatus,
       violations: res.violations,
       changelog: res.changelog,
-      estimatedScore: honestOptQuality.totalScore,
+      estimatedScore: honestScore,
       createdAt: new Date().toISOString(),
+      fromCache: false,
     };
     setOptimizedState(entry);
     setShowOptimizedOutput(true);
@@ -729,11 +741,16 @@ export function PromptPackTab({
   }, [pendingLocalOptNonce]);
 
   const handleOptimizeCloud = async (customRefinement?: string) => {
+    if (isOptimizing) return;
     const refText = (customRefinement ?? refinementNotes.join("; ")).trim();
     const keyWithRef = `${optimizeCacheKey}:${hashString(refText)}`;
     const cached = readOptCache(keyWithRef);
     if (cached && cached.engine === "cloud") {
-      setOptimizedState(cached);
+      setOptimizedState({
+        ...cached,
+        estimatedScore: scoreOptimizedText(cached.prompt),
+        fromCache: true,
+      });
       setShowOptimizedOutput(true);
       onNotify("Loaded AI-optimized prompt from session cache (0 quota spent)");
       return;
@@ -745,9 +762,9 @@ export function PromptPackTab({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          compiledPrompt: maskPii(compiled.content).maskedText,
-          rawSource: maskPii(session.maskedSource).maskedText,
-          verifiedQuotes: verifiedQuotes.map((q) => maskPii(q).maskedText),
+          compiledPrompt: sanitizeForOptimizer(compiled.content),
+          rawSource: sanitizeForOptimizer(session.maskedSource),
+          verifiedQuotes: verifiedQuotes.map((q) => sanitizeForOptimizer(q)),
           targetId: target,
           modelFamily,
           mode,
@@ -763,6 +780,7 @@ export function PromptPackTab({
         throw new Error(errBody?.error ?? `HTTP ${resp.status}`);
       }
       const data = (await resp.json()) as OptimizePromptResponse;
+      const honestScore = scoreOptimizedText(data.optimizedPrompt);
       const entry: CachedOptimizedPromptState = {
         cacheKey: keyWithRef,
         prompt: data.optimizedPrompt,
@@ -771,11 +789,13 @@ export function PromptPackTab({
         verifierStatus: data.verifierStatus,
         violations: data.violations,
         changelog: data.changelog,
-        estimatedScore: data.estimatedScore,
+        // Always compute score deterministically via scoreCompiledPrompt — never trust LLM self-rating
+        estimatedScore: honestScore,
         createdAt: new Date().toISOString(),
         fallbackReason: data.fallbackReason,
+        fromCache: false,
       };
-      writeOptCache(entry);
+      writeOptCache({ ...entry, fromCache: true });
       setOptimizedState(entry);
       setShowOptimizedOutput(true);
       onNotify(
@@ -1025,8 +1045,8 @@ export function PromptPackTab({
           subtitle: optimizedState?.modelUsed ?? "Run Optimize first",
           content: isOptimizedFresh && optimizedState ? optimizedState.prompt : compiled.content,
           score:
-            isOptimizedFresh && optimizedState?.estimatedScore !== undefined
-              ? optimizedState.estimatedScore
+            isOptimizedFresh && optimizedState
+              ? scoreOptimizedText(optimizedState.prompt)
               : compiled.quality.totalScore,
           evalReport: displayedEval,
         },
@@ -1218,7 +1238,7 @@ export function PromptPackTab({
               {
                 id: "pii",
                 label: rehydratePii ? "PII: Raw" : "PII: Masked",
-                on: rehydratePii,
+                on: !rehydratePii,
                 toggle: () => setRehydratePii((v) => !v),
               },
             ].map((t) => (
@@ -1338,8 +1358,8 @@ export function PromptPackTab({
           naiveScore={naiveScore}
           compiledScore={compiled.quality.totalScore}
           optimizedScore={
-            isOptimizedFresh && optimizedState?.estimatedScore !== undefined
-              ? optimizedState.estimatedScore
+            isOptimizedFresh && optimizedState
+              ? scoreOptimizedText(optimizedState.prompt)
               : null
           }
         />
@@ -1446,7 +1466,7 @@ export function PromptPackTab({
                   className="inline-flex h-8 cursor-pointer items-center gap-1 bg-[var(--ink)] px-2.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.03em] text-[var(--paper)] hover:bg-[var(--acc)] disabled:opacity-50"
                 >
                   <Sparkles className="h-3 w-3" />
-                  <span>{isOptimizing ? "Optimizing…" : "Optimize w/ 7-Tier AI"}</span>
+                  <span>{isOptimizing ? "Trying 7-tier AI chain…" : "Optimize w/ 7-Tier AI"}</span>
                 </button>
                 <button
                   type="button"
@@ -1530,6 +1550,14 @@ export function PromptPackTab({
                       >
                         {optimizedState.engine} · {optimizedState.verifierStatus}
                       </span>
+                      {optimizedState.fromCache && (
+                        <span
+                          className="border border-[var(--line)] bg-[var(--bg)] px-1.5 py-0.5 font-semibold uppercase text-[var(--ink)]"
+                          title="Loaded from browser sessionStorage cache (0 API quota used)"
+                        >
+                          CACHED
+                        </span>
+                      )}
                       <span className="text-[var(--ink-2)]">
                         {optimizedState.changelog[0] ?? "Optimized cleanly"}
                       </span>

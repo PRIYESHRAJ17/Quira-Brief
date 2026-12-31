@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useRef } from "react";
 import { AlertTriangle, Eye, ShieldCheck, ShieldOff, X } from "lucide-react";
 import { JUDGE_PRESETS } from "@/data/presets";
 import type { EngineMode, PipelineStageState } from "@/hooks/useBriefWorkbench";
+import { useFocusTrapDialog } from "@/hooks/useFocusTrapDialog";
 
 interface CompilerStudioModalProps {
   open: boolean;
@@ -54,19 +55,8 @@ export function CompilerStudioModal({
   onLoadPreset,
   onOpenPayload,
 }: CompilerStudioModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrapDialog(open, onClose, dialogRef);
 
   if (!open) return null;
 
@@ -80,7 +70,11 @@ export function CompilerStudioModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="tick relative my-auto w-full max-w-[1220px] bg-[var(--bg)] p-4 shadow-2xl sm:p-5">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="tick relative my-auto w-full max-w-[1220px] bg-[var(--bg)] p-4 shadow-2xl outline-none sm:p-5"
+      >
         {/* Header Row */}
         <div className="mb-3.5 flex flex-nowrap items-start justify-between gap-3 border-b border-[var(--line)] pb-3">
           <div className="min-w-0">

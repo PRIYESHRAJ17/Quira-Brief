@@ -1,3 +1,4 @@
+import { humanizePiiTokens } from "./pii-shield";
 import {
   BRIEF_DIMENSIONS,
   DIMENSION_LABELS,
@@ -278,12 +279,14 @@ export function formatChecklistAsMarkdown(checklist: DeliverableChecklistItem[])
   const lines: string[] = ["## Deliverables Checklist", "", "### Safe to Scope Now"];
   if (safe.length === 0) lines.push("- (No fully confirmed deliverables yet)");
   for (const item of safe) {
-    lines.push(`- [${item.checked ? "x" : " "}] ${item.label}${item.evidenceQuote ? ` ("${item.evidenceQuote}")` : ""}`);
+    lines.push(
+      `- [${item.checked ? "x" : " "}] ${humanizePiiTokens(item.label)}${item.evidenceQuote ? ` ("${humanizePiiTokens(item.evidenceQuote)}")` : ""}`
+    );
   }
   lines.push("", "### Blocked Pending Client Answer");
   if (blocked.length === 0) lines.push("- (All items cleared)");
   for (const item of blocked) {
-    lines.push(`- [ ] [BLOCKED] ${item.label}`);
+    lines.push(`- [ ] [BLOCKED] ${humanizePiiTokens(item.label)}`);
   }
   return lines.join("\n");
 }

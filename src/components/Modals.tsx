@@ -1,29 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
-function useDialogA11y(open: boolean, onClose: () => void) {
-  const prevFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    prevFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      prevFocusRef.current?.focus();
-    };
-  }, [open, onClose]);
-}
+import { useRef, useState } from "react";
+import { useFocusTrapDialog } from "@/hooks/useFocusTrapDialog";
 import { X, ShieldCheck, Trash2, CheckCircle2, XCircle, ArrowRight } from "lucide-react";
 import {
   runAllProofBenchTests,
@@ -51,7 +29,8 @@ export function PayloadInspectorModal({
   piiMap,
   forceHeuristic,
 }: PayloadModalProps) {
-  useDialogA11y(open, onClose);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrapDialog(open, onClose, dialogRef);
   if (!open) return null;
 
   const outgoingJson = JSON.stringify(
@@ -66,14 +45,16 @@ export function PayloadInspectorModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(39,38,37,0.72)] p-4"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(39,38,37,0.72)] p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Inspect Outgoing AI Payload"
       onClick={onClose}
     >
       <div
-        className="tick w-full max-w-[980px] max-h-[88vh] flex flex-col bg-[var(--paper)] text-[var(--ink)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="tick w-full max-w-[980px] max-h-[88vh] flex flex-col bg-[var(--paper)] text-[var(--ink)] outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--line)] px-5">
@@ -161,7 +142,8 @@ interface ProofBenchModalProps {
 
 export function FirewallProofModal({ open, onClose }: ProofBenchModalProps) {
   const [results, setResults] = useState<ProofBenchResult[] | null>(null);
-  useDialogA11y(open, onClose);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrapDialog(open, onClose, dialogRef);
 
   if (!open) return null;
 
@@ -171,14 +153,16 @@ export function FirewallProofModal({ open, onClose }: ProofBenchModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(39,38,37,0.78)] p-4"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(39,38,37,0.78)] p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Deterministic Firewall Proof Bench"
       onClick={onClose}
     >
       <div
-        className="dark tick w-full max-w-[780px] max-h-[88vh] flex flex-col bg-[var(--dark)] text-[var(--dark-ink)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="dark tick w-full max-w-[780px] max-h-[88vh] flex flex-col bg-[var(--dark)] text-[var(--dark-ink)] outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--dark-line)] px-5">
@@ -276,19 +260,22 @@ export function SessionsDrawer({
   onDelete,
   onWipeAll,
 }: SessionsDrawerProps) {
-  useDialogA11y(open, onClose);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrapDialog(open, onClose, dialogRef);
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex justify-end bg-[rgba(39,38,37,0.64)]"
+      className="fixed inset-0 z-[80] flex justify-end bg-[rgba(39,38,37,0.64)]"
       role="dialog"
       aria-modal="true"
       aria-label="Saved Brief Sessions"
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-[420px] flex-col border-l border-[var(--line)] bg-[var(--paper)] text-[var(--ink)]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="flex h-full w-full max-w-[420px] flex-col border-l border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--line)] px-5">

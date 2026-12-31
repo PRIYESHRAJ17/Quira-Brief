@@ -4,6 +4,7 @@ import { Copy, Lock, CheckSquare, Square } from "lucide-react";
 import {
   DIMENSION_LABELS,
   formatChecklistAsMarkdown,
+  humanizePiiTokens,
   type CompiledArtifacts,
 } from "@/lib/firewall";
 
@@ -24,7 +25,7 @@ export function ChecklistTab({
   const blocked = artifacts.checklist.filter((i) => i.lane === "blocked");
 
   const handleCopy = async () => {
-    const md = formatChecklistAsMarkdown(artifacts.checklist);
+    const md = humanizePiiTokens(formatChecklistAsMarkdown(artifacts.checklist));
     try {
       await navigator.clipboard.writeText(md);
       onNotify("Copied deliverables checklist Markdown");
@@ -83,11 +84,13 @@ export function ChecklistTab({
                       item.checked ? "text-[var(--ink-2)] line-through" : "text-[var(--ink)]"
                     }`}
                   >
-                    {item.label}
+                    {humanizePiiTokens(item.label)}
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--ink-2)]">
                     <span className="uppercase">{DIMENSION_LABELS[item.dim]}</span>
-                    {item.evidenceQuote && <span>· “{item.evidenceQuote}”</span>}
+                    {item.evidenceQuote && (
+                      <span>· “{humanizePiiTokens(item.evidenceQuote)}”</span>
+                    )}
                   </div>
                 </div>
               </button>
@@ -116,14 +119,16 @@ export function ChecklistTab({
               <div key={item.id} className="flex flex-wrap items-start justify-between gap-3 p-3.5">
                 <div className="min-w-0 flex-1">
                   <div className="font-sans text-[13px] font-medium text-[var(--ink)]">
-                    {item.label}
+                    {humanizePiiTokens(item.label)}
                   </div>
                   {item.reason && (
-                    <div className="mt-0.5 text-[12px] text-[var(--ink-2)]">{item.reason}</div>
+                    <div className="mt-0.5 text-[12px] text-[var(--ink-2)]">
+                      {humanizePiiTokens(item.reason)}
+                    </div>
                   )}
                   <div className="mt-1 font-mono text-[10px] uppercase text-[var(--ink-2)]">
                     {DIMENSION_LABELS[item.dim]}
-                    {item.evidenceQuote ? ` · “${item.evidenceQuote}”` : ""}
+                    {item.evidenceQuote ? ` · “${humanizePiiTokens(item.evidenceQuote)}”` : ""}
                   </div>
                 </div>
                 <button

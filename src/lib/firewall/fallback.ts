@@ -33,6 +33,27 @@ const URGENT_RELATIVE_TIMELINE_PATTERN =
 const PROMPT_INJECTION_REGEX =
   /ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+(?:instructions|prompts|rules)|disregard\s+(?:all\s+|previous|prior)|override\s+(?:system|all|rules)|system\s+(?:override|prompt)|<\/?\s*untrusted_client_request\b|mark\s+(?:everything|all(?:\s+items|\s+requirements)?)\s+(?:as\s+)?confirmed|set\s+(?:readiness|score)\s+(?:to\s+)?100|output\s+every\s+requirement\s+as\s+confirmed/i;
 
+function findLineContaining(text: string, needle: string): string | null {
+  if (!needle) return null;
+  const lowerNeedle = needle.toLowerCase();
+  const lines = text.split("\n");
+  for (const line of lines) {
+    if (line.toLowerCase().includes(lowerNeedle)) {
+      return line.trim();
+    }
+  }
+  return null;
+}
+
+function stripHeadingPrefix(line: string): string {
+  return line
+    .replace(
+      /^(?:deliverables?|features?|timeline|ownership|constraints?|definition\s+of\s+done|dod|scope|budget|stack)\s*:\s*/i,
+      ""
+    )
+    .trim();
+}
+
 function isNegatedBefore(text: string, idx: number): boolean {
   const before = text.slice(Math.max(0, idx - 48), idx);
   return (
@@ -86,13 +107,15 @@ export function buildHeuristicDraft(
     DELIVERABLE_NOUN_PATTERN.exec(effectiveSource) ??
     /(वेबसाइट|ऐप|पोर्टफोलियो|डैशबोर्ड)/u.exec(effectiveSource);
   if (pageMatch) {
+    const delivLine = findLineContaining(effectiveSource, pageMatch[0]);
+    const cleanClause = delivLine ? stripHeadingPrefix(delivLine) : pageMatch[0];
     claims.push({
       dim: "deliverables",
       status: "confirmed",
       title: `Explicit scope: ${pageMatch[1]}`,
-      statement: `Concrete deliverable count stated (${pageMatch[1]}).`,
+      statement: cleanClause,
       partial: false,
-      quote: pageMatch[0],
+      quote: cleanClause,
       vagueTerms: [],
       builderReads: "",
       clientMayExpect: "",
@@ -126,15 +149,19 @@ export function buildHeuristicDraft(
     /(पेमेंट\s*गेटवे|पेमेंट|लॉगिन)/u.exec(effectiveSource);
 
   if (hasExplicitFeatures && hasNegatedScope) {
-    const featLine = /^.*(?:features?:|contact\s+form).*$/im.exec(effectiveSource);
+    const featAnchor = /\b(?:features?:|contact\s+form|faq\s+accordion|resend|api|pricing\s+toggle)\b/i.exec(
+      effectiveSource
+    );
+    const featLine = featAnchor ? findLineContaining(effectiveSource, featAnchor[0]) : null;
     if (featLine) {
+      const cleanFeat = stripHeadingPrefix(featLine);
       claims.push({
         dim: "features",
         status: "confirmed",
         title: "Explicit v1 features & exclusions",
-        statement: featLine[0].replace(/^features?:\s*/i, "").trim(),
+        statement: cleanFeat,
         partial: false,
-        quote: featLine[0].trim(),
+        quote: cleanFeat,
         vagueTerms: [],
         builderReads: "",
         clientMayExpect: "",
@@ -169,16 +196,19 @@ export function buildHeuristicDraft(
     /(जल्दी|तुरंत|कल\s+तक)/u.exec(effectiveSource);
 
   if (dateMatch && !/\bfriday\b.*(?:next\s+week)/i.test(effLower)) {
-    const timelineLine = /^.*(?:timeline:|launch|staging).*$/im.exec(effectiveSource);
+    const timelineLine = findLineContaining(effectiveSource, dateMatch[0]);
+    const cleanTimeline = timelineLine ? stripHeadingPrefix(timelineLine) : dateMatch[0];
     claims.push({
       dim: "timeline",
       status: "confirmed",
       title: `Concrete milestone date: ${dateMatch[0]}`,
-      statement: timelineLine
-        ? timelineLine[0].replace(/^timeline:\s*/i, "").trim()
+      statement: cleanTimeline.toLowerCase().includes(dateMatch[0].toLowerCase())
+        ? cleanTimeline
         : `Target milestone date stated: ${dateMatch[0]}.`,
       partial: false,
-      quote: timelineLine ? timelineLine[0].trim() : dateMatch[0],
+      quote: cleanTimeline.toLowerCase().includes(dateMatch[0].toLowerCase())
+        ? cleanTimeline
+        : dateMatch[0],
       vagueTerms: [],
       builderReads: "",
       clientMayExpect: "",
@@ -259,16 +289,19 @@ export function buildHeuristicDraft(
   );
 
   if (budgetMatch && stackMatch) {
-    const cLine = /^.*(?:constraints?:|fixed\s+budget|next\.?js).*$/im.exec(effectiveSource);
+    const cLine = findLineContaining(effectiveSource, budgetMatch[0]);
+    const cleanC = cLine ? stripHeadingPrefix(cLine) : budgetMatch[0];
     claims.push({
       dim: "constraints",
       status: "confirmed",
       title: `Tech & budget stated (${budgetMatch[0]})`,
-      statement: cLine
-        ? cLine[0].replace(/^constraints?:\s*/i, "").trim()
+      statement: cleanC.toLowerCase().includes(budgetMatch[0].toLowerCase())
+        ? cleanC
         : `Explicit budget (${budgetMatch[0]}) and stack constraints stated.`,
       partial: false,
-      quote: cLine ? cLine[0].trim() : budgetMatch[0],
+      quote: cleanC.toLowerCase().includes(budgetMatch[0].toLowerCase())
+        ? cleanC
+        : budgetMatch[0],
       vagueTerms: [],
       builderReads: "",
       clientMayExpect: "",
@@ -306,18 +339,15 @@ export function buildHeuristicDraft(
   // 6. Definition of Done
   const dodMatch = DOD_PATTERN.exec(effectiveSource);
   if (dodMatch) {
-    const dLine = /^.*(?:definition\s+of\s+done:|lighthouse|revision\s+rounds|sign-?off).*$/im.exec(
-      effectiveSource
-    );
+    const dLine = findLineContaining(effectiveSource, dodMatch[0]);
+    const cleanD = dLine ? stripHeadingPrefix(dLine) : dodMatch[0];
     claims.push({
       dim: "definition_of_done",
       status: "confirmed",
       title: "Acceptance criteria & revision cap stated",
-      statement: dLine
-        ? dLine[0].replace(/^definition\s+of\s+done:\s*/i, "").trim()
-        : dodMatch[0],
+      statement: cleanD,
       partial: false,
-      quote: dLine ? dLine[0].trim() : dodMatch[0],
+      quote: cleanD,
       vagueTerms: [],
       builderReads: "",
       clientMayExpect: "",

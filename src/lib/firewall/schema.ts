@@ -314,6 +314,7 @@ export interface CachedOptimizedPromptState {
   estimatedScore?: number;
   createdAt: string;
   fallbackReason?: string;
+  fromCache?: boolean;
 }
 
 export interface PromptStudioState {

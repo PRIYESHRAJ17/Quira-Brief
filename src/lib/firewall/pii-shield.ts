@@ -98,6 +98,19 @@ export function containsUnmaskedSecret(text: string): boolean {
 }
 
 /**
+ * Replaces internal wire-level redaction tokens (`[EMAIL_1]`, `[PHONE_1]`, `[URL_1]`, `[SECRET_1]`)
+ * with human-readable labels for UI and client-facing / prompt views while keeping real PII masked.
+ */
+export function humanizePiiTokens(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(/\[EMAIL_\d+\]/g, "[Client Contact]")
+    .replace(/\[PHONE_\d+\]/g, "[Client Phone]")
+    .replace(/\[URL_\d+\]/g, "[Client Link]")
+    .replace(/\[SECRET_\d+\]/g, "[REDACTED SECRET]");
+}
+
+/**
  * Restores masked tokens back into original strings strictly inside the browser.
  * Secrets stay masked unless caller explicitly opts in with includeSecrets=true.
  */

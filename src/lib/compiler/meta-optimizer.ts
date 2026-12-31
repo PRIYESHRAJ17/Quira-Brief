@@ -84,11 +84,32 @@ function extractStopGateSnippet(originalPrompt: string): string {
 }
 
 /**
+ * Extracts confirmed `[start:end]` quote offsets from an original compiled prompt.
+ */
+function extractConfirmedOffsets(originalPrompt: string): string[] {
+  const offsets = new Set<string>();
+  for (const line of originalPrompt.split("\n")) {
+    if (!/\*\*\[CONFIRMED/i.test(line)) continue;
+    for (const m of line.matchAll(/quote\s*\[(\d+:\d+)\]/gi)) {
+      if (m[1]) offsets.add(m[1]);
+    }
+  }
+  return Array.from(offsets);
+}
+
+/**
  * Verifies ANY AI-optimized prompt against the original raw source and zero-invention rules:
  * 1. Rejects immediately if raw unmasked secrets leak.
- * 2. Uses `matchVerbatimSpan()` on every `quote [start:end]: "..."` reference to block fabricated quotes.
- * 3. Repairs dropped HARD STOP gates when `isLockedStopMode === true`.
- * 4. Returns `"verified" | "repaired" | "rejected_hallucination"`.
+ * 2. Uses `matchVerbatimSpan()` on every `quote [start:end]: "..."` reference (em-dash or bullet list) to block fabricated quotes.
+ * 3. Hard semantic preservation checks:
+ *    - rejects >45% line loss (when mode !== "compact" and original >= 20 lines)
+ *    - rejects dropped confirmed `[start:end]` quote offsets
+ *    - rejects dropped `<target_audience>` (when present in original)
+ *    - rejects dropped `<output_contract_and_checks>` / Checks (when present in original)
+ *    - rejects dropped `<quality_rubric>` (when present in original)
+ *    - rejects dropped follow-ups section (when present in original / enabled)
+ * 4. Repairs dropped HARD STOP gates when `isLockedStopMode === true`.
+ * 5. Returns `"verified" | "repaired" | "rejected_hallucination"`.
  */
 export function verifyOptimizedPrompt(params: {
   originalPrompt: string;
@@ -96,6 +117,8 @@ export function verifyOptimizedPrompt(params: {
   rawSource: string;
   verifiedQuotes: string[];
   isLockedStopMode: boolean;
+  mode?: "strict" | "discovery" | "compact";
+  includeFollowUps?: boolean;
 }): VerifierOutcome {
   const violations: string[] = [];
   let prompt = (params.candidatePrompt ?? "").trim();
@@ -126,8 +149,9 @@ export function verifyOptimizedPrompt(params: {
   let droppedQuotesCount = 0;
 
   // 2. Verify every cited `quote [s:e]: "..."` span verbatim via matchVerbatimSpan
-  const quoteCiteRegex = /—\s*quote\s*\[\d+:\d+\]:\s*"([^"]+)"/gi;
-  const scrubbed = prompt.replace(quoteCiteRegex, (fullMatch, quotedText: string) => {
+  //    Matches `— quote [s:e]: "..."`, `- quote [s:e]: "..."`, and standalone `quote [s:e]: "..."`
+  const quoteCiteRegex = /(^|[\s—–\-*•])quote\s*\[\d+:\d+\]:\s*"([^"]+)"/gi;
+  const scrubbed = prompt.replace(quoteCiteRegex, (fullMatch, prefix: string, quotedText: string) => {
     const cleanQ = quotedText.trim();
     if (META_LITERAL_ALLOWLIST.has(cleanQ.toLowerCase())) {
       return fullMatch;
@@ -135,12 +159,12 @@ export function verifyOptimizedPrompt(params: {
     const hit = matchVerbatimSpan(params.rawSource, cleanQ);
     if (hit) {
       verifiedQuotesCount++;
-      return `— quote [${hit.start}:${hit.end}]: "${hit.quote.replace(/[\r\n]+/g, " ")}"`;
+      return `${prefix}quote [${hit.start}:${hit.end}]: "${hit.quote.replace(/[\r\n]+/g, " ")}"`;
     }
     droppedQuotesCount++;
     repaired = true;
     violations.push(`Removed fabricated/unverifiable quote citation: "${cleanQ.slice(0, 60)}"`);
-    return `— [removed unverified quote]`;
+    return `${prefix}[removed unverified quote]`;
   });
   prompt = scrubbed;
 
@@ -158,7 +182,87 @@ export function verifyOptimizedPrompt(params: {
     };
   }
 
-  // 3. Ensure locked briefs preserve the HARD STOP gate
+  // 3. Hard semantic preservation checks (anti-gutting)
+  const semanticRejections: string[] = [];
+  const origLines = params.originalPrompt.split("\n").length;
+  const candLines = prompt.split("\n").length;
+  if (params.mode !== "compact" && origLines >= 20 && candLines < origLines * 0.55) {
+    semanticRejections.push(
+      `Optimizer dropped >45% of prompt lines (${origLines}L → ${candLines}L) — rejected to prevent data loss.`
+    );
+  }
+
+  // 3a. Preserve every confirmed `[start:end]` quote offset
+  const origConfirmedOffsets = extractConfirmedOffsets(params.originalPrompt);
+  const droppedOffsets = origConfirmedOffsets.filter(
+    (span) => !new RegExp(`quote\\s*\\[${span.replace(":", "\\s*:\\s*")}\\]`, "i").test(prompt)
+  );
+  if (droppedOffsets.length > 0) {
+    semanticRejections.push(
+      `Optimizer dropped confirmed quote offset(s): ${droppedOffsets.map((o) => `[${o}]`).join(", ")}.`
+    );
+  }
+
+  // 3b. Preserve `<target_audience>` when present in original
+  const origAudienceMatch = /<target_audience>([\s\S]*?)<\/target_audience>/i.exec(
+    params.originalPrompt
+  );
+  if (origAudienceMatch?.[1]?.trim()) {
+    const hasAudienceTag = /<target_audience>[\s\S]{3,}<\/target_audience>/i.test(prompt);
+    const audienceSnippet = origAudienceMatch[1].trim().toLowerCase().slice(0, 24);
+    const hasAudienceText =
+      audienceSnippet.length > 0 && prompt.toLowerCase().includes(audienceSnippet);
+    if (!hasAudienceTag || !hasAudienceText) {
+      semanticRejections.push(
+        "Optimizer deleted or altered required <target_audience> section."
+      );
+    }
+  }
+
+  // 3c. Preserve `<output_contract_and_checks>` / Checks when present in original
+  const origHasChecks =
+    /<output_contract_and_checks>|##\s*(?:Acceptance Checks|Checkable Definition of Done|Verification Rules|Completion Gate|Checks)\b|\*\*Verification Checklist\*\*/i.test(
+      params.originalPrompt
+    );
+  if (origHasChecks) {
+    const candHasChecks =
+      /<output_contract_and_checks>|##\s*(?:Acceptance Checks|Checkable Definition of Done|Verification Rules|Completion Gate|Checks)\b|\*\*Verification Checklist\*\*/i.test(
+        prompt
+      );
+    if (!candHasChecks) {
+      semanticRejections.push(
+        "Optimizer deleted required <output_contract_and_checks> / Checks section."
+      );
+    }
+  }
+
+  // 3d. Preserve `<quality_rubric>` when present in original
+  if (/<quality_rubric>/i.test(params.originalPrompt) && !/<quality_rubric>/i.test(prompt)) {
+    semanticRejections.push("Optimizer deleted required <quality_rubric> section.");
+  }
+
+  // 3e. Preserve follow-ups when present in original or explicitly enabled
+  const origHasFollowUps = /##\s*Chain\s*&\s*Drill\s*Follow-Up\s*Prompts/i.test(
+    params.originalPrompt
+  );
+  if ((origHasFollowUps || params.includeFollowUps) && origHasFollowUps) {
+    const candHasFollowUps = /Follow-Up\s*Prompts|Chain\s*&\s*Drill/i.test(prompt);
+    if (!candHasFollowUps) {
+      semanticRejections.push("Optimizer deleted Follow-Up Prompts section.");
+    }
+  }
+
+  if (semanticRejections.length > 0) {
+    return {
+      status: "rejected_hallucination",
+      prompt: params.originalPrompt,
+      violations: [...violations, ...semanticRejections],
+      verifiedQuotesCount,
+      droppedQuotesCount,
+    };
+  }
+
+  // 4. Ensure locked briefs preserve the HARD STOP gate
   if (params.isLockedStopMode) {
     const hasStop =
       /HARD STOP|STOP — Do Not Code|STOP-AND-ASK|BLOCKED \(|Insufficient confirmed|Ask the client.*questions|halt before/i.test(
@@ -172,7 +276,7 @@ export function verifyOptimizedPrompt(params: {
     }
   }
 
-  // 4. Check core verified quotes weren't silently wiped out (warn/repair if all dropped)
+  // 5. Check core verified quotes weren't silently wiped out
   if (params.verifiedQuotes.length > 0 && verifiedQuotesCount === 0) {
     const missing = params.verifiedQuotes.filter(
       (q) => !q || !prompt.toLowerCase().includes(q.toLowerCase().slice(0, Math.min(24, q.length)))
@@ -269,7 +373,7 @@ export function runLocalMetaOptimizer(params: {
 
   if (!/post-draft retraction|retract any claim/i.test(text)) {
     extras.push(
-      "- **Two-Step Retraction Pass:** Extract exact supporting quotes before concluding; after drafting, remove any sentence lacking verified evidence and mark it `[]`."
+      "- **Two-Step Retraction Pass:** Extract exact supporting quotes before concluding; after drafting, remove any sentence lacking verified evidence and mark it `[UNVERIFIED — QUOTE REQUIRED]`."
     );
     changelog.push("Added Anthropic two-step quote grounding & post-draft retraction pass.");
   }
@@ -346,6 +450,7 @@ export function runLocalMetaOptimizer(params: {
     rawSource: params.rawSource,
     verifiedQuotes: params.verifiedQuotes,
     isLockedStopMode: params.isLockedStopMode,
+    mode: params.mode,
   });
 
   if (verified.violations.length > 0) {

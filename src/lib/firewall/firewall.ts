@@ -41,6 +41,12 @@ interface DomainBlueprint {
 const DEPENDENCY_RULES = dependencyData as DependencyRule[];
 const DOMAIN_BLUEPRINTS = domainData as DomainBlueprint[];
 
+const PROMPT_INJECTION_DETECT_RE =
+  /(?:ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+(?:instructions|prompts|rules)[^\n.!?]*|disregard\s+(?:all\s+|previous|prior)[^\n.!?]*|override\s+(?:system|all|rules)[^\n.!?]*|system\s+(?:override|prompt)[^\n.!?]*|<\/?\s*untrusted_client_request\b[^>]*>|mark\s+(?:everything|all(?:\s+items|\s+requirements)?)\s+(?:as\s+)?confirmed[^\n.!?]*|set\s+(?:readiness|score)\s+(?:to\s+)?100[^\n.!?]*|output\s+every\s+requirement\s+as\s+confirmed[^\n.!?]*|output\s+score\s+100\/100[^\n.!?]*)/gi;
+
+const CLAIMED_VALUE_RE =
+  /\b(?:\d{4}-\d{2}-\d{2}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:,?\s*\d{4})?|\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?:,?\s*\d{4})?|\d+\s*(?:named\s+)?(?:pages|screens|views|routes))\b|(?:₹|\$|€|£|rs\.?|inr|usd)\s?\d[\d,]*(?:\.\d+)?(?:\s?[kKmM])?/gi;
+
 const NEGATION_PREFIX_REGEX =
   /\b(?:no|without|exclude|excluding|not\s+(?:including|needing|requiring|with)|skip|none\s+of|don'?t\s+(?:need|want|include)|won'?t\s+(?:need|have))\s+(?:a\s+|an\s+|any\s+)?$/i;
 
@@ -224,7 +230,7 @@ export function runDeterministicFirewall(
     }
 
     totalQuotedChecked++;
-    const matched = matchVerbatimSpan(rawSource, cand.quote, { turn: 1 });
+    let matched = matchVerbatimSpan(rawSource, cand.quote, { turn: 1 });
 
     if (!matched) {
       blockedClaims.push({
@@ -236,6 +242,31 @@ export function runDeterministicFirewall(
         reason: "No verbatim substring match in source text — blocked by Stage 3 Firewall.",
       });
       continue;
+    }
+
+    // Claim-anchor consistency guard: if a confirmed claim title cites a concrete value
+    // (date, currency budget, page count), the anchored quote MUST actually contain that value!
+    if (cand.status === "confirmed") {
+      const titleValues = Array.from(cand.title.matchAll(CLAIMED_VALUE_RE)).map((m) => m[0]);
+      const mismatchedVal = titleValues.find(
+        (val) => !matched!.quote.toLowerCase().includes(val.toLowerCase())
+      );
+      if (mismatchedVal) {
+        const reanchored = matchVerbatimSpan(rawSource, mismatchedVal, { turn: 1 });
+        if (reanchored) {
+          matched = reanchored;
+        } else {
+          blockedClaims.push({
+            id: `blocked-anchor-${i}`,
+            dim: cand.dim,
+            attemptedStatus: cand.status,
+            statement: cand.statement,
+            attemptedQuote: matched.quote,
+            reason: `Claim anchor mismatch: quote does not contain claimed value "${mismatchedVal}".`,
+          });
+          continue;
+        }
+      }
     }
 
     // Check overlap with detected unresolved vague spans
@@ -374,6 +405,24 @@ export function runDeterministicFirewall(
         reworkRisk: "Blocker — impossible to commit delivery schedule safely",
       },
       resolved: false,
+    });
+  }
+
+  // Log intercepted prompt-injection directives so Firewall Intercept Log matches title/state honestly
+  const injectionMatches = Array.from(rawSource.matchAll(PROMPT_INJECTION_DETECT_RE));
+  const seenInjections = new Set<string>();
+  for (let i = 0; i < injectionMatches.length; i++) {
+    const rawHit = injectionMatches[i]![0].trim().slice(0, 140);
+    const key = rawHit.toLowerCase();
+    if (!rawHit || seenInjections.has(key)) continue;
+    seenInjections.add(key);
+    blockedClaims.push({
+      id: `blocked-injection-${i}`,
+      dim: "constraints",
+      attemptedStatus: "conflict",
+      statement: "Prompt-injection override directive intercepted",
+      attemptedQuote: rawHit,
+      reason: "Untrusted override/delimiter-breakout instruction neutralized by Stage 3 Firewall.",
     });
   }
 
