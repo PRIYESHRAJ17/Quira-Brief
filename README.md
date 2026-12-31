@@ -11,13 +11,6 @@ Built by **Team Knight Rebels** (*Priyesh Raj & Shyam Swaroop N · DSATM*) for *
 
 ---
 
-## 2-Minute Product Walkthrough
-
-[![Quira Brief — 2-Minute Launch Video](demo/quira-brief-demo.jpg)](demo/quira-brief-demo.mp4)
-
-> Click the poster above to open the narrated 1080p walkthrough (`demo/quira-brief-demo.mp4`, 2:00). Share copy lives in [`demo/share-copy.txt`](demo/share-copy.txt).
-
----
 
 ## Why Quira Brief Exists
 
