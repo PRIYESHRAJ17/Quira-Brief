@@ -167,13 +167,6 @@ export function SumsLabLanding({
         <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-[1440px] flex-1 flex-col justify-between px-6 py-12 lg:px-16 lg:py-16">
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
             <div className="lg:col-span-8">
-              <div className="mb-5 flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
-                <span className="inline-block h-1.5 w-1.5 bg-[var(--acc)]" />
-                <span>BriefReady · Zero-Invention Compiler</span>
-                <span className="hidden text-[var(--ink-3)] sm:inline">/</span>
-                <span className="hidden sm:inline">CodePulse 48 · Team Knight Rebels</span>
-              </div>
-
               <h1 className="font-[family-name:var(--font-display)] text-[44px] font-normal leading-[0.94] tracking-[-0.028em] text-[var(--ink)] sm:text-[74px] sm:leading-[0.92] lg:text-[96px]">
                 <span className="block">Turn vague</span>
                 <span className="block sm:pl-12 lg:pl-20">requests</span>
