@@ -13,8 +13,8 @@ import {
 import type { SseStageEvent } from "./types";
 
 export const GEMINI_MODEL_CHAIN = [
-  "gemini-2.5-flash",
-  "gemini-2.0-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-flash-latest",
 ] as const;
 
 export type GeminiModelName = (typeof GEMINI_MODEL_CHAIN)[number];
@@ -313,7 +313,7 @@ export async function runScopeSkeptic(params: {
   }));
 
   const vagueHints = params.vaguenessSpans.slice(0, 20).map((v) => ({
-    matchedText: v.matchedText,
+    matchedText: v.matchedText.replace(FENCE_TAG_REGEX, "[ESCAPED_FENCE_TAG]"),
     category: v.category,
     severity: v.severity,
   }));
@@ -321,7 +321,7 @@ export async function runScopeSkeptic(params: {
   const trapHints = params.dependencyTraps.slice(0, 12).map((t) => ({
     label: t.label,
     dim: t.dim,
-    triggerQuote: t.evidence.quote,
+    triggerQuote: t.evidence.quote.replace(FENCE_TAG_REGEX, "[ESCAPED_FENCE_TAG]"),
   }));
 
   const userPrompt = [
@@ -398,9 +398,25 @@ export function mergeAgentOutputsToCandidateDraft(
     const b = c.quoteB.toLowerCase().replace(/\s+/g, " ").trim();
     return a.length > 0 && b.length > 0 && a !== b;
   });
-  const questions = skeptic
+  const rawQuestions = skeptic
     ? skeptic.questions
     : (heuristicFallbackDraft?.questions ?? []);
+  const seenQuestionKeys = new Set<string>();
+  const questions = rawQuestions
+    .map((q) => ({
+      ...q,
+      question: q.question.trim(),
+      optionA: q.optionA.trim() || "Client confirms exact spec",
+      optionB: q.optionB.trim() || "Builder proposes default option",
+      optionC: q.optionC.trim() || "Discuss on a 10-min call",
+    }))
+    .filter((q) => {
+      if (!q.question) return false;
+      const key = q.question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 48);
+      if (seenQuestionKeys.has(key)) return false;
+      seenQuestionKeys.add(key);
+      return true;
+    });
 
   return {
     title: miner.title || heuristicFallbackDraft?.title || "",

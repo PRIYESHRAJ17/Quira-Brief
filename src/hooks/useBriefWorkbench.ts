@@ -84,6 +84,38 @@ function createEmptyStages(): PipelineStageState[] {
   return INITIAL_STAGES.map((s) => ({ ...s }));
 }
 
+const SESSION_CACHE_KEY = "qb_analyze_cache_v1";
+const MAX_CACHE_ENTRIES = 15;
+
+function readSessionCache(): Map<string, AnalyzeCompletePayload> {
+  const map = new Map<string, AnalyzeCompletePayload>();
+  if (typeof window === "undefined") return map;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_CACHE_KEY);
+    if (!raw) return map;
+    const parsed = JSON.parse(raw) as Array<[string, AnalyzeCompletePayload]>;
+    if (!Array.isArray(parsed)) return map;
+    for (const entry of parsed.slice(-MAX_CACHE_ENTRIES)) {
+      if (Array.isArray(entry) && typeof entry[0] === "string" && entry[1]) {
+        map.set(entry[0], entry[1]);
+      }
+    }
+  } catch {
+    // Ignore storage quota/privacy mode failures cleanly
+  }
+  return map;
+}
+
+function writeSessionCache(map: Map<string, AnalyzeCompletePayload>): void {
+  if (typeof window === "undefined") return;
+  try {
+    const entries = Array.from(map.entries()).slice(-MAX_CACHE_ENTRIES);
+    window.sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(entries));
+  } catch {
+    // Ignore storage quota/privacy mode failures cleanly
+  }
+}
+
 function generateId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -132,6 +164,7 @@ export function useBriefWorkbench() {
         setEngineMode("local");
       }
     }
+    responseCacheRef.current = readSessionCache();
     void listBriefSessions().then((rows) => setSavedSessions(rows));
     return () => {
       abortRef.current?.abort();
@@ -272,6 +305,11 @@ export function useBriefWorkbench() {
         );
 
         responseCacheRef.current.set(cacheKey, complete);
+        if (responseCacheRef.current.size > MAX_CACHE_ENTRIES) {
+          const oldest = responseCacheRef.current.keys().next().value;
+          if (oldest) responseCacheRef.current.delete(oldest);
+        }
+        writeSessionCache(responseCacheRef.current);
 
         const now = new Date().toISOString();
         const session: BriefSession = {
@@ -422,7 +460,11 @@ export function useBriefWorkbench() {
       const cleanQuote = quote.trim();
       if (!cleanQuote || end <= start) return;
       mutateActiveSession((s) => {
-        const id = `claim-tag-${Date.now()}`;
+        const id = `claim-tag-${generateId()}`;
+        const matchedTurn = s.threadMessages.find(
+          (m) => start >= m.contentStartOffset && start < m.contentEndOffset
+        );
+        const turn: 1 | 2 = matchedTurn && matchedTurn.id !== "msg-1" ? 2 : 1;
         const newClaim: VerifiedClaim =
           status === "confirmed"
             ? {
@@ -432,7 +474,7 @@ export function useBriefWorkbench() {
                 title: `Tagged: ${cleanQuote.slice(0, 44)}${cleanQuote.length > 44 ? "…" : ""}`,
                 statement: cleanQuote,
                 partial: false,
-                evidence: { quote: cleanQuote, start, end, turn: 1, matchTier: 1 },
+                evidence: { quote: cleanQuote, start, end, turn, matchTier: 1 },
                 provenance: "quote",
               }
             : {
@@ -441,7 +483,7 @@ export function useBriefWorkbench() {
                 dim,
                 title: `Tagged unclear: ${cleanQuote.slice(0, 38)}${cleanQuote.length > 38 ? "…" : ""}`,
                 statement: `Manually flagged for clarification: "${cleanQuote}"`,
-                evidence: { quote: cleanQuote, start, end, turn: 1, matchTier: 1 },
+                evidence: { quote: cleanQuote, start, end, turn, matchTier: 1 },
                 vagueTerms: [cleanQuote],
                 downgradedByRule: false,
                 provenance: "human",
@@ -587,6 +629,13 @@ export function useBriefWorkbench() {
   const wipePrivacyData = useCallback(async () => {
     await wipeAllBriefSessions();
     responseCacheRef.current.clear();
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.removeItem(SESSION_CACHE_KEY);
+      } catch {
+        // Ignore privacy-mode storage errors
+      }
+    }
     setSavedSessions([]);
     setActiveSession(null);
     setView("intake");

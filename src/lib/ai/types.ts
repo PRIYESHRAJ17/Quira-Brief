@@ -10,11 +10,13 @@ import type {
   VerifiedClaim,
 } from "@/lib/firewall/schema";
 
-export const AnalyzeRequestSchema = z.object({
-  text: z.string(),
-  piiMaskedTokens: z.number().int().min(0).max(500).default(0),
-  forceHeuristic: z.boolean().default(false),
-});
+export const AnalyzeRequestSchema = z
+  .object({
+    text: z.string(),
+    piiMaskedTokens: z.number().int().min(0).max(500).default(0),
+    forceHeuristic: z.boolean().default(false),
+  })
+  .strict();
 
 export type AnalyzeRequest = z.input<typeof AnalyzeRequestSchema>;
 export type ParsedAnalyzeRequest = z.output<typeof AnalyzeRequestSchema>;
@@ -63,6 +65,7 @@ export interface AnalyzeErrorResponse {
     | "INVALID_JSON"
     | "VALIDATION_ERROR"
     | "INVALID_SIGNAL"
+    | "RATE_LIMITED"
     | "INTERNAL_ERROR";
   signalQuality?: "empty" | "gibberish";
 }

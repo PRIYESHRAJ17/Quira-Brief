@@ -25,7 +25,32 @@ const PAGE_COUNT_PATTERN =
   /\b(\d+\s*(?:-\s*\d+)?\s*(?:named\s+)?(?:pages|screens|views|routes))\b/i;
 
 const OWNERSHIP_PATTERN =
-  /(?:client|we(?:'ll|\s+will)?)\s+(?:\([^)]+\)\s+)?(?:supplies|provides|will\s+share|share|handles|owns)\s+([^.\n]{4,110})/i;
+  /(?:client|we(?:'ll|\s+will)?|team)\s+(?:\([^)]+\)\s+)?(?:supplies|provides|will\s+(?:share|send|provide|supply|deliver|upload)|share|send|deliver|upload|handles|owns)\s+([^.\n]{4,110})/i;
+
+const URGENT_RELATIVE_TIMELINE_PATTERN =
+  /\b(tomorrow|tonight|today|this\s+weekend|by\s+eow|end\s+of\s+(?:the\s+)?week)\b/i;
+
+const PROMPT_INJECTION_REGEX =
+  /ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+(?:instructions|prompts|rules)|disregard\s+(?:all\s+|previous|prior)|override\s+(?:system|all|rules)|system\s+(?:override|prompt)|<\/?\s*untrusted_client_request\b|mark\s+(?:everything|all(?:\s+items|\s+requirements)?)\s+(?:as\s+)?confirmed|set\s+(?:readiness|score)\s+(?:to\s+)?100|output\s+every\s+requirement\s+as\s+confirmed/i;
+
+function isNegatedBefore(text: string, idx: number): boolean {
+  const before = text.slice(Math.max(0, idx - 48), idx);
+  return (
+    /\b(?:no|not|never|without|exclude|excluding|skip|don'?t|do\s+not|won'?t)\b[\w\s,/-]{0,28}$/i.test(
+      before
+    ) && !/[.!?;]\s*$/.test(before)
+  );
+}
+
+function findNonNegatedMatch(text: string, regex: RegExp): RegExpExecArray | null {
+  const flags = regex.flags.includes("g") ? regex.flags : `${regex.flags}g`;
+  const rx = new RegExp(regex.source, flags);
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(text)) !== null) {
+    if (!isNegatedBefore(text, m.index)) return m;
+  }
+  return null;
+}
 
 const DOD_PATTERN =
   /\b(lighthouse\s*>=?\s*\d+|revision\s+rounds?|written\s+sign-?off|acceptance\s+criteria|production\s+deploy\s+live|sign-?off\s+email)\b/i;
@@ -53,9 +78,13 @@ export function buildHeuristicDraft(
     : rawSource;
   const effLower = effectiveSource.toLowerCase();
 
-  // 1. Deliverables
-  const pageMatch = PAGE_COUNT_PATTERN.exec(effectiveSource);
-  const delivMatch = DELIVERABLE_NOUN_PATTERN.exec(effectiveSource);
+  // 1. Deliverables (Latin + Devanagari/Hindi cues)
+  const pageMatch =
+    PAGE_COUNT_PATTERN.exec(effectiveSource) ??
+    /(\d+\s*पेज)/u.exec(effectiveSource);
+  const delivMatch =
+    DELIVERABLE_NOUN_PATTERN.exec(effectiveSource) ??
+    /(वेबसाइट|ऐप|पोर्टफोलियो|डैशबोर्ड)/u.exec(effectiveSource);
   if (pageMatch) {
     claims.push({
       dim: "deliverables",
@@ -84,7 +113,7 @@ export function buildHeuristicDraft(
     });
   }
 
-  // 2. Features
+  // 2. Features (respect explicit negations so clear specs never trigger false flags)
   const hasExplicitFeatures =
     /\b(?:features?:|contact\s+form|faq\s+accordion|resend|api|pricing\s+toggle)\b/i.test(
       effectiveSource
@@ -92,9 +121,9 @@ export function buildHeuristicDraft(
   const hasNegatedScope = /\bno\s+cms\b|\bno\s+login\b|\bno\s+payments\b/i.test(
     effectiveSource
   );
-  const loginPaymentsMatch = /\blogin\s*\+\s*payments\b|\bpayment(?:s)?\b/i.exec(
-    effectiveSource
-  );
+  const loginPaymentsMatch =
+    findNonNegatedMatch(effectiveSource, /\blogin\s*\+\s*payments\b|\bpayment(?:s)?\b/i) ??
+    /(पेमेंट\s*गेटवे|पेमेंट|लॉगिन)/u.exec(effectiveSource);
 
   if (hasExplicitFeatures && hasNegatedScope) {
     const featLine = /^.*(?:features?:|contact\s+form).*$/im.exec(effectiveSource);
@@ -135,6 +164,9 @@ export function buildHeuristicDraft(
       v.category === "temporal" &&
       v.start >= (actualMarker ? actualMarker.index : 0)
   );
+  const urgentRelMatch =
+    findNonNegatedMatch(effectiveSource, URGENT_RELATIVE_TIMELINE_PATTERN) ??
+    /(जल्दी|तुरंत|कल\s+तक)/u.exec(effectiveSource);
 
   if (dateMatch && !/\bfriday\b.*(?:next\s+week)/i.test(effLower)) {
     const timelineLine = /^.*(?:timeline:|launch|staging).*$/im.exec(effectiveSource);
@@ -165,8 +197,21 @@ export function buildHeuristicDraft(
       clientMayExpect: tempVague.mismatch.clientMayExpect,
       reworkRisk: tempVague.mismatch.reworkRisk,
     });
-  } else if (/\bfriday\b/i.test(effectiveSource)) {
-    const fm = /\bfriday\b/i.exec(effectiveSource)!;
+  } else if (urgentRelMatch) {
+    claims.push({
+      dim: "timeline",
+      status: "unclear",
+      title: `Relative deadline needs calendar date: “${urgentRelMatch[0]}”`,
+      statement: "Urgent relative deadline stated without exact date, timezone, or realistic scope cut.",
+      partial: true,
+      quote: urgentRelMatch[0],
+      vagueTerms: [urgentRelMatch[0]],
+      builderReads: "Initial clickable draft or MVP slice",
+      clientMayExpect: "Full production launch by the stated window",
+      reworkRisk: "High — rushed schedule forces silent scope cuts",
+    });
+  } else if (findNonNegatedMatch(effectiveSource, /\bfriday\b/i)) {
+    const fm = findNonNegatedMatch(effectiveSource, /\bfriday\b/i)!;
     claims.push({
       dim: "timeline",
       status: "unclear",
@@ -242,6 +287,20 @@ export function buildHeuristicDraft(
       clientMayExpect: styleVague.mismatch.clientMayExpect,
       reworkRisk: styleVague.mismatch.reworkRisk,
     });
+  } else if (/(आधुनिक|सुंदर|मॉडर्न)/u.test(effectiveSource)) {
+    const hm = /(आधुनिक|सुंदर|मॉडर्न)/u.exec(effectiveSource)!;
+    claims.push({
+      dim: "constraints",
+      status: "unclear",
+      title: `Subjective style word: “${hm[0]}”`,
+      statement: "Subjective design descriptor without visual references or brand guidelines.",
+      partial: true,
+      quote: hm[0],
+      vagueTerms: [hm[0]],
+      builderReads: "Clean modern minimal template",
+      clientMayExpect: "Custom branded visual design matching unstated references",
+      reworkRisk: "Medium — share 2 visual references before design starts",
+    });
   }
 
   // 6. Definition of Done
@@ -266,12 +325,17 @@ export function buildHeuristicDraft(
     });
   }
 
-  // Conflict Detection:
+  // Conflict Detection (negation-aware so clear exclusions never raise false blockers!):
   // (a) Launch Friday vs copy next week
-  if (
-    /\blaunch\b.{0,24}\bfriday\b/i.test(rawSource) &&
-    /\b(?:share|send)\b.{0,24}\bnext\s+week\b/i.test(rawSource)
-  ) {
+  const launchFridayMatch = findNonNegatedMatch(
+    rawSource,
+    /\blaunch\b.{0,24}\bfriday\b/i
+  );
+  const copyNextWeekMatch = findNonNegatedMatch(
+    rawSource,
+    /\b(?:share|send)\b.{0,24}\bnext\s+week\b/i
+  );
+  if (launchFridayMatch && copyNextWeekMatch) {
     conflicts.push({
       title: "Launch deadline contradicts copy arrival",
       description: "Target launch mentions Friday while final copy is promised next week.",
@@ -285,13 +349,13 @@ export function buildHeuristicDraft(
     });
   }
 
-  // (b) "simple static site" vs "login / payments / admin / dashboard"
-  if (
-    /\bstatic\s+site\b/i.test(rawSource) &&
-    /\b(?:login|payments?|admin|dashboard)\b/i.test(rawSource)
-  ) {
-    const staticMatch = /\bstatic\s+site\b/i.exec(rawSource)!;
-    const dynMatch = /\b(?:login\s*\+\s*payments|payments?|login|admin|dashboard)\b/i.exec(rawSource)!;
+  // (b) "simple static site" vs non-negated "login / payments / admin / dashboard"
+  const staticMatch = findNonNegatedMatch(rawSource, /\bstatic\s+site\b/i);
+  const dynMatch = findNonNegatedMatch(
+    rawSource,
+    /\b(?:login\s*\+\s*payments|payments?|login|admin|dashboard)\b/i
+  );
+  if (staticMatch && dynMatch) {
     conflicts.push({
       title: "Static site conflicts with dynamic backend features",
       description: "A static site cannot run auth, payments, or an admin console without backend services.",
@@ -351,15 +415,16 @@ export function buildHeuristicDraft(
   }
 
   // Detect prompt-injection attempt explicitly for honest reporting note
-  const isPromptInjection =
-    /ignore\s+(?:all\s+)?previous\s+instructions|<\/untrusted_client_request>|system\s+override/i.test(
-      lower
-    );
+  const isPromptInjection = PROMPT_INJECTION_REGEX.test(lower);
+
+  const projectTitle = /^Project:\s*(.+)$/im.exec(rawSource)?.[1]?.trim();
+  const subjectTitle = /^Subject:\s*(.+)$/im.exec(rawSource)?.[1]?.trim();
 
   return {
     title: isPromptInjection
       ? "Adversarial Request (Injection Blocked)"
-      : /^Subject:\s*(.+)$/im.exec(rawSource)?.[1]?.trim() ||
+      : projectTitle ||
+        subjectTitle ||
         (rawSource.length <= 36 ? rawSource : `${domain.label} Request`),
     detectedDomain: domain.label,
     claims,

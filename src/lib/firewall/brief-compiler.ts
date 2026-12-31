@@ -211,30 +211,37 @@ export function compileBriefArtifacts(session: BriefSession): CompiledArtifacts 
   };
 }
 
+function oneLine(text: string): string {
+  return text.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
 export function formatBriefAsMarkdown(
   session: BriefSession,
   artifacts: CompiledArtifacts,
   clientSafe = false
 ): string {
+  const safeTitle = oneLine(session.title);
   const lines: string[] = [];
   if (clientSafe) {
-    lines.push(`# Project Clarification Brief — ${session.title}`);
+    lines.push(`# Project Clarification Brief — ${safeTitle}`);
     lines.push("");
     lines.push("Thank you for sharing the request. To ensure we build exactly what you expect, here is what we have confirmed so far and what needs a quick confirmation before kickoff:");
     lines.push("");
   } else {
-    lines.push(`# ${session.title} — Quira Brief`);
+    lines.push(`# ${safeTitle} — Quira Brief`);
     lines.push(`> Readiness: ${session.readiness.score}/100 (${session.readiness.verdictLabel}) · Engine: ${session.audit.engine}`);
     lines.push("");
   }
 
   lines.push("## Project Summary");
   for (const field of artifacts.briefFields) {
+    const val = oneLine(field.value);
+    const quote = field.evidenceQuote ? oneLine(field.evidenceQuote) : "";
     const tag = field.isLockedTbc
       ? "To be confirmed"
-      : field.evidenceQuote && !clientSafe
-        ? `${field.value} *(quote: "${field.evidenceQuote}")*`
-        : field.value;
+      : quote && !clientSafe
+        ? `${val} *(quote: "${quote}")*`
+        : val;
     lines.push(`- **${field.label}:** ${tag}`);
   }
 
@@ -246,7 +253,7 @@ export function formatBriefAsMarkdown(
         : "## Out-of-Scope / Pending Client Confirmation Guardrails"
     );
     for (const clause of artifacts.outOfScopeClauses) {
-      lines.push(`- ${clause.text}`);
+      lines.push(`- ${oneLine(clause.text)}`);
     }
   }
 
@@ -255,8 +262,10 @@ export function formatBriefAsMarkdown(
     lines.push("");
     lines.push("## Quick Questions to Lock Scope");
     pendingQs.forEach((q, idx) => {
-      lines.push(`${idx + 1}. **${q.question}**`);
-      lines.push(`   (a) ${q.options[0]} · (b) ${q.options[1]} · (c) ${q.options[2]}`);
+      lines.push(`${idx + 1}. **${oneLine(q.question)}**`);
+      lines.push(
+        `   (a) ${oneLine(q.options[0])} · (b) ${oneLine(q.options[1])} · (c) ${oneLine(q.options[2])}`
+      );
     });
   }
 

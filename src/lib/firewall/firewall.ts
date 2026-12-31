@@ -41,7 +41,8 @@ interface DomainBlueprint {
 const DEPENDENCY_RULES = dependencyData as DependencyRule[];
 const DOMAIN_BLUEPRINTS = domainData as DomainBlueprint[];
 
-const NEGATION_PREFIX_REGEX = /\b(?:no|without|exclude|excluding|not\s+including|skip|none\s+of)\s+(?:a\s+|an\s+|any\s+)?$/i;
+const NEGATION_PREFIX_REGEX =
+  /\b(?:no|without|exclude|excluding|not\s+(?:including|needing|requiring|with)|skip|none\s+of|don'?t\s+(?:need|want|include)|won'?t\s+(?:need|have))\s+(?:a\s+|an\s+|any\s+)?$/i;
 
 const MISSING_HINTS: Record<BriefDimension, { title: string; statement: string; prompt: string }> = {
   deliverables: {
@@ -102,11 +103,13 @@ export function detectProjectDomain(rawSource: string): DomainBlueprint {
  * so clear specs never raise false-alarm dependency traps!
  */
 function isNegatedTrigger(rawSource: string, start: number): boolean {
-  const windowStart = Math.max(0, start - 36);
+  const windowStart = Math.max(0, start - 60);
   const before = rawSource.slice(windowStart, start);
   if (NEGATION_PREFIX_REGEX.test(before)) return true;
-  // Handle lists like "no CMS, no login, or payments"
-  if (/\bno\s+[\w\s/-]+,\s*(?:no\s+)?(?:or\s+|and\s+)?$/i.test(before)) return true;
+  // Handle lists like "no CMS, no login, and no payments" or "without login or payments"
+  if (/\b(?:no|without|exclude|excluding|not\s+including)\s+[\w\s/-]+(?:,|and|or)\s*(?:no\s+|not\s+|or\s+|and\s+)?$/i.test(before)) {
+    return true;
+  }
   return false;
 }
 
@@ -508,6 +511,8 @@ function compilePrioritisedQuestions(
 }
 
 function inferTitle(rawSource: string, domain: string): string {
+  const proj = /^Project:\s*(.+)$/im.exec(rawSource);
+  if (proj?.[1]) return proj[1].trim().slice(0, 60);
   const subj = /^Subject:\s*(.+)$/im.exec(rawSource);
   if (subj?.[1]) return subj[1].trim().slice(0, 60);
   if (rawSource.length <= 42) return rawSource;

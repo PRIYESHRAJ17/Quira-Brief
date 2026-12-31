@@ -21,11 +21,76 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_BODY_BYTES = 100_000;
+const RATE_WINDOW_MS = 60_000;
+const MAX_REQUESTS_LOCAL_PER_WINDOW = 40;
+const MAX_REQUESTS_AI_PER_WINDOW = 12;
+const MAX_RATE_BUCKETS = 1_000;
 
-function jsonError(body: AnalyzeErrorResponse, status: number): NextResponse {
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+
+const rateBuckets = new Map<string, RateBucket>();
+
+function getClientKey(request: Request): string {
+  const fwd = request.headers.get("x-forwarded-for");
+  if (fwd) {
+    const first = fwd.split(",")[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp.slice(0, 64);
+  return "local-client";
+}
+
+function checkRateLimit(
+  clientKey: string,
+  bucketKind: "ai" | "local",
+  maxRequests: number
+): { allowed: true } | { allowed: false; retryAfterSec: number } {
+  const now = Date.now();
+  const key = `${bucketKind}:${clientKey}`;
+
+  if (rateBuckets.size > MAX_RATE_BUCKETS) {
+    for (const [k, b] of rateBuckets) {
+      if (b.resetAt <= now) rateBuckets.delete(k);
+    }
+    if (rateBuckets.size > MAX_RATE_BUCKETS) {
+      const oldest = rateBuckets.keys().next().value;
+      if (oldest) rateBuckets.delete(oldest);
+    }
+  }
+
+  const existing = rateBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    rateBuckets.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return { allowed: true };
+  }
+
+  if (existing.count >= maxRequests) {
+    const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+    return { allowed: false, retryAfterSec };
+  }
+
+  existing.count++;
+  return { allowed: true };
+}
+
+const BASE_SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+
+function jsonError(
+  body: AnalyzeErrorResponse,
+  status: number,
+  extraHeaders: Record<string, string> = {}
+): NextResponse {
   return NextResponse.json(body, {
     status,
-    headers: { "X-Content-Type-Options": "nosniff" },
+    headers: { ...BASE_SECURITY_HEADERS, ...extraHeaders },
   });
 }
 
@@ -118,6 +183,23 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { text, piiMaskedTokens, forceHeuristic } = parsedBody.data;
+
+  // 3b. Sliding-window per-IP rate limit (protects free Gemini quota from abuse loops)
+  const limit = checkRateLimit(
+    getClientKey(request),
+    forceHeuristic ? "local" : "ai",
+    forceHeuristic ? MAX_REQUESTS_LOCAL_PER_WINDOW : MAX_REQUESTS_AI_PER_WINDOW
+  );
+  if (!limit.allowed) {
+    return jsonError(
+      {
+        error: `Too many requests. Please wait ${limit.retryAfterSec}s before trying again.`,
+        code: "RATE_LIMITED",
+      },
+      429,
+      { "Retry-After": String(limit.retryAfterSec) }
+    );
+  }
 
   // 4. Stage 0 signal quality check BEFORE opening SSE or calling Gemini
   const normalized = normalizeSourceText(text);
@@ -281,7 +363,7 @@ export async function POST(request: Request): Promise<Response> {
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
-      "X-Content-Type-Options": "nosniff",
+      ...BASE_SECURITY_HEADERS,
     },
   });
 }

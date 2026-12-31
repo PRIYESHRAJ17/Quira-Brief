@@ -202,7 +202,7 @@ describe("runDualAgentExtraction + Stage 3 Firewall enforcement", () => {
     });
 
     expect(result.engine).toBe("gemini+ts");
-    expect(result.modelUsed).toBe("gemini-2.5-flash");
+    expect(result.modelUsed).toBe("gemini-3.5-flash-lite");
     expect(stages.map((s) => `${s.stage}:${s.status}`)).toEqual([
       "stage2a_miner:start",
       "stage2a_miner:done",
@@ -242,11 +242,11 @@ describe("runDualAgentExtraction + Stage 3 Firewall enforcement", () => {
     ).toBe(false);
   });
 
-  it("fails over from gemini-2.5-flash (429) to gemini-2.0-flash", async () => {
+  it("fails over from gemini-3.5-flash-lite (429) to gemini-flash-latest", async () => {
     const calledModels: string[] = [];
     const mockGenerate: GenerateJsonFn = async ({ model, systemInstruction }) => {
       calledModels.push(model);
-      if (model === "gemini-2.5-flash") {
+      if (model === "gemini-3.5-flash-lite") {
         throw new Error("429 RESOURCE_EXHAUSTED");
       }
       if (systemInstruction.includes("Agent A (Literal Fact Miner)")) {
@@ -284,9 +284,9 @@ describe("runDualAgentExtraction + Stage 3 Firewall enforcement", () => {
     });
 
     expect(result.engine).toBe("gemini+ts");
-    expect(result.modelUsed).toBe("gemini-2.0-flash");
-    expect(calledModels).toContain("gemini-2.5-flash");
-    expect(calledModels).toContain("gemini-2.0-flash");
+    expect(result.modelUsed).toBe("gemini-flash-latest");
+    expect(calledModels).toContain("gemini-3.5-flash-lite");
+    expect(calledModels).toContain("gemini-flash-latest");
   });
 
   it("falls back cleanly to heuristic engine on timeout without crashing", async () => {
@@ -359,7 +359,7 @@ describe("runDualAgentExtraction + Stage 3 Firewall enforcement", () => {
     });
 
     expect(result.engine).toBe("gemini+ts");
-    expect(result.modelUsed).toBe("gemini-2.5-flash");
+    expect(result.modelUsed).toBe("gemini-3.5-flash-lite");
     expect(result.fallbackReason).toContain("Agent B");
     expect(result.candidateDraft.claims.some((c) => c.title === "Website from Agent A")).toBe(
       true
@@ -449,7 +449,7 @@ describe("runDualAgentExtraction + Stage 3 Firewall enforcement", () => {
       generateJsonOverride: authFailGenerate,
     });
 
-    expect(calledModels).toEqual(["gemini-2.5-flash"]);
+    expect(calledModels).toEqual(["gemini-3.5-flash-lite"]);
     expect(result.engine).toBe("heuristic");
     expect(result.fallbackReason?.toLowerCase()).toContain("authentication failed");
   });
