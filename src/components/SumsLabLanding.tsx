@@ -141,7 +141,12 @@ export function SumsLabLanding({
   }, []);
 
   const scrollToCompiler = () => {
-    onOpenCompiler();
+    const el = document.getElementById("compiler");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "end" });
+    } else {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+    }
   };
 
   const manifestWords = [

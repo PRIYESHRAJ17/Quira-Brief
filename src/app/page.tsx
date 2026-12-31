@@ -58,24 +58,25 @@ export default function HomePage() {
 
   const handleNavigateSection = useCallback(
     (sectionId: LandingSectionId) => {
-      if (sectionId === "compiler") {
-        handleOpenCompiler();
-        return;
-      }
+      const scrollToTarget = () => {
+        const target = document.getElementById(sectionId);
+        if (target) {
+          target.scrollIntoView({
+            behavior: "smooth",
+            block: sectionId === "compiler" ? "end" : "start",
+          });
+        } else {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      };
       if (wb.view !== "intake") {
         wb.returnToIntake();
-        window.setTimeout(() => {
-          const target = document.getElementById(sectionId);
-          if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-          else window.scrollTo({ top: 0, behavior: "smooth" });
-        }, 60);
+        window.setTimeout(scrollToTarget, 80);
         return;
       }
-      const target = document.getElementById(sectionId);
-      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-      else window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollToTarget();
     },
-    [wb, handleOpenCompiler]
+    [wb]
   );
 
   const handleExportMarkdown = () => {
