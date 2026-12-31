@@ -271,6 +271,8 @@ export default function HomePage() {
                   {wb.activeTab === "triage" && (
                     <AuditTriageTab
                       session={wb.activeSession}
+                      artifacts={wb.compiledArtifacts}
+                      revisionGate={wb.revisionGate}
                       selectedDimension={wb.selectedDimension}
                       onClearFilter={() => wb.setSelectedDimension(null)}
                       onSelectCitation={wb.setActiveCitation}
@@ -287,6 +289,13 @@ export default function HomePage() {
                       artifacts={wb.compiledArtifacts}
                       revisionGate={wb.revisionGate}
                       onEditField={wb.updateBriefEdit}
+                      onTightenVagueSpecs={wb.tightenVagueBriefSpecs}
+                      onJumpToTriageDim={(dim) => {
+                        wb.setSelectedDimension(dim);
+                        wb.setActiveTab("triage");
+                      }}
+                      onJumpToQuestions={() => wb.setActiveTab("questions")}
+                      onJumpToGrill={() => wb.setActiveTab("prompt")}
                       onNotify={wb.showToast}
                     />
                   )}

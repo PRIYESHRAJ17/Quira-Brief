@@ -352,7 +352,10 @@ export function PromptPackTab({
             dependencyTraps: v1.dependencyTraps,
             questions: v1.questions,
             briefEdits: v1.briefEdits,
-            readiness: computeReadiness(v1.claims, v1.conflicts),
+            readiness: computeReadiness(v1.claims, v1.conflicts, {
+              dependencyTraps: v1.dependencyTraps,
+              briefEdits: v1.briefEdits,
+            }),
           }
         : session;
     const baseArtifacts = baseSession === session ? artifacts : compileBriefArtifacts(baseSession);

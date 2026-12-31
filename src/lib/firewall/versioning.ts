@@ -174,7 +174,10 @@ export function buildRollbackSession(
   const dependencyTraps = clone(target.dependencyTraps);
   const questions = clone(target.questions);
   const briefEdits = clone(target.briefEdits);
-  const readiness = computeReadiness(claims, conflicts);
+  const readiness = computeReadiness(claims, conflicts, {
+    dependencyTraps,
+    briefEdits,
+  });
 
   const restoredBase: BriefSession = {
     ...session,

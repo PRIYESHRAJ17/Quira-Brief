@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, AlertTriangle, Lock, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Copy, Lock, Printer, ShieldCheck, Wand2 } from "lucide-react";
 import {
   formatBriefAsMarkdown,
   lintBriefText,
+  openPrintableBrief,
   rehydrateText,
   type BriefDimension,
   type BriefSession,
@@ -18,6 +19,10 @@ interface StrictBriefTabProps {
   artifacts: CompiledArtifacts;
   revisionGate: RevisionGateReport;
   onEditField: (dim: BriefDimension, value: string) => void;
+  onTightenVagueSpecs?: () => void;
+  onJumpToTriageDim?: (dim: BriefDimension) => void;
+  onJumpToQuestions?: () => void;
+  onJumpToGrill?: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -49,9 +54,37 @@ export function StrictBriefTab({
   artifacts,
   revisionGate,
   onEditField,
+  onTightenVagueSpecs,
+  onJumpToTriageDim,
+  onJumpToQuestions,
+  onJumpToGrill,
   onNotify,
 }: StrictBriefTabProps) {
   const [clientSafe, setClientSafe] = useState(false);
+
+  const handlePrintPdf = () => {
+    const mode = openPrintableBrief(session, artifacts, revisionGate, { clientSafe });
+    onNotify(
+      mode === "printed"
+        ? "Opened print preview — choose Save as PDF"
+        : "Popup blocked — downloaded printable HTML sign-off brief"
+    );
+  };
+
+  const scrollToDim = (dim: BriefDimension) => {
+    const el = document.getElementById(`brief-dim-${dim}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
+  const firstVagueField = revisionGate.fields.find(
+    (f) =>
+      f.status === "BLOCKED_VAGUE" ||
+      f.findings.some((x) => x.code === "VAGUE_TERM" || x.code === "PLACEHOLDER_STUB")
+  );
+  const firstConflictOrTrapField = revisionGate.fields.find(
+    (f) => f.status === "BLOCKED_CONFLICT" || f.status === "WARNING_TRAP"
+  );
+  const hasOpenTbc = revisionGate.fields.some((f) => f.status === "OPEN_TBC");
 
   const handleCopy = async () => {
     let md = formatBriefAsMarkdown(session, artifacts, clientSafe);
@@ -94,6 +127,15 @@ export function StrictBriefTab({
 
           <button
             type="button"
+            onClick={handlePrintPdf}
+            className="btn--ghost"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>Print / Save PDF</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => void handleCopy()}
             className="h-9 cursor-pointer bg-[var(--ink)] px-3.5 font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--paper)] inline-flex items-center gap-1.5 hover:bg-[var(--acc)]"
           >
@@ -132,15 +174,60 @@ export function StrictBriefTab({
           {revisionGate.fields.map((fg) => {
             const badge = GATE_BADGE_MAP[fg.status];
             return (
-              <span
+              <button
                 key={fg.dim}
-                className={`border px-2 py-0.5 font-mono text-[9px] uppercase ${badge.cls}`}
+                type="button"
+                onClick={() => scrollToDim(fg.dim)}
+                className={`cursor-pointer border px-2 py-0.5 font-mono text-[9px] uppercase transition-opacity hover:opacity-80 ${badge.cls}`}
               >
                 {fg.label}: {badge.label}
-              </span>
+              </button>
             );
           })}
         </div>
+
+        {/* Guided Harsh Gate Action Strip */}
+        {(!revisionGate.canRelease || revisionGate.warningCount > 0) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-2.5">
+            {firstVagueField && onTightenVagueSpecs && (
+              <button
+                type="button"
+                onClick={onTightenVagueSpecs}
+                className="inline-flex h-8 cursor-pointer items-center gap-1.5 bg-[var(--acc)] px-3 font-mono text-[9.5px] font-semibold uppercase text-white hover:bg-[var(--ink)]"
+              >
+                <Wand2 className="h-3 w-3" />
+                <span>Auto-Tighten Vague Words →</span>
+              </button>
+            )}
+            {firstConflictOrTrapField && onJumpToTriageDim && (
+              <button
+                type="button"
+                onClick={() => onJumpToTriageDim(firstConflictOrTrapField.dim)}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 border border-[var(--ink)] bg-[var(--paper-pure)] px-2.5 font-mono text-[9.5px] font-semibold uppercase text-[var(--ink)] hover:bg-[var(--ink)] hover:text-[var(--paper)]"
+              >
+                <span>Resolve in 01 Triage →</span>
+              </button>
+            )}
+            {hasOpenTbc && onJumpToGrill && (
+              <button
+                type="button"
+                onClick={onJumpToGrill}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 border border-[var(--ink)] bg-[var(--paper-pure)] px-2.5 font-mono text-[9.5px] uppercase text-[var(--ink)] hover:bg-[var(--ink)] hover:text-[var(--paper)]"
+              >
+                <span>Answer via /grill-me →</span>
+              </button>
+            )}
+            {hasOpenTbc && onJumpToQuestions && (
+              <button
+                type="button"
+                onClick={onJumpToQuestions}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 border border-[var(--line)] bg-[var(--paper-pure)] px-2.5 font-mono text-[9.5px] uppercase text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+              >
+                <span>Send Client Reply →</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 6 Canonical Editable Strict Brief Fields */}

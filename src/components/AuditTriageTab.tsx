@@ -6,14 +6,31 @@ import {
   DIMENSION_LABELS,
   computeClaimWhatIfLift,
   computeConflictWhatIfLift,
+  computeTrapWhatIfLift,
+  lintBriefText,
   type BriefDimension,
   type BriefSession,
+  type CompiledArtifacts,
+  type RevisionGateReport,
   type VerifiedClaim,
 } from "@/lib/firewall";
 import type { ActiveCitation } from "@/hooks/useBriefWorkbench";
+import { NaiveVsQuiraBriefCard } from "./NaiveVsQuiraBriefCard";
+
+const STUB_RE =
+  /\b(?:tbd|tba|todo|xxx|coming\s+soon|will\s+decide\s+later|we'?ll\s+see|not\s+sure\s+yet|figure\s+out\s+later|to\s+be\s+decided)\b|\?{2,}/i;
+
+function getNoteLintTerms(text: string): string[] {
+  const out = new Set<string>(lintBriefText(text).map((h) => h.term));
+  const stub = STUB_RE.exec(text);
+  if (stub?.[0]) out.add(stub[0]);
+  return Array.from(out);
+}
 
 interface AuditTriageTabProps {
   session: BriefSession;
+  artifacts?: CompiledArtifacts | null;
+  revisionGate?: RevisionGateReport | null;
   selectedDimension: BriefDimension | null;
   onClearFilter: () => void;
   onSelectCitation: (citation: ActiveCitation) => void;
@@ -25,6 +42,8 @@ interface AuditTriageTabProps {
 
 export function AuditTriageTab({
   session,
+  artifacts,
+  revisionGate,
   selectedDimension,
   onClearFilter,
   onSelectCitation,
@@ -35,6 +54,26 @@ export function AuditTriageTab({
 }: AuditTriageTabProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [noteText, setNoteText] = useState<string>("");
+
+  const strictOpts = {
+    dependencyTraps: session.dependencyTraps,
+    briefEdits: session.briefEdits,
+  };
+  const noteLintTerms = getNoteLintTerms(noteText);
+  const renderNoteLintWarning = () =>
+    noteLintTerms.length > 0 ? (
+      <div className="mt-1.5 flex items-start gap-1.5 font-mono text-[10px] text-[var(--acc)]">
+        <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+        <span>
+          Vague/open wording detected:{" "}
+          {noteLintTerms
+            .slice(0, 6)
+            .map((t) => `"${t}"`)
+            .join(", ")}{" "}
+          — saving keeps Readiness capped ≤ 69 (BLOCKED_VAGUE). Use concrete dates/metrics.
+        </span>
+      </div>
+    ) : null;
 
   const filterDim = <T extends { dim?: BriefDimension; linkedDimensions?: BriefDimension[] }>(
     item: T
@@ -67,6 +106,14 @@ export function AuditTriageTab({
 
   return (
     <div className="space-y-6">
+      {artifacts && revisionGate && !selectedDimension && (
+        <NaiveVsQuiraBriefCard
+          session={session}
+          artifacts={artifacts}
+          revisionGate={revisionGate}
+        />
+      )}
+
       {selectedDimension && (
         <div className="flex items-center justify-between border border-[var(--acc)] bg-[rgba(255,61,0,0.06)] px-3.5 py-2 font-mono text-[11px]">
           <span>
@@ -97,7 +144,7 @@ export function AuditTriageTab({
             {conflicts.map((cf) => {
               const lift = cf.resolved
                 ? 0
-                : computeConflictWhatIfLift(session.claims, session.conflicts, cf.id);
+                : computeConflictWhatIfLift(session.claims, session.conflicts, cf.id, strictOpts);
               const isEditing = editingId === cf.id;
 
               return (
@@ -176,24 +223,27 @@ export function AuditTriageTab({
 
                   {!cf.resolved ? (
                     isEditing ? (
-                      <div className="mt-3 flex flex-col gap-2 border-t border-[var(--line)] pt-3 sm:flex-row">
-                        <input
-                          type="text"
-                          value={noteText}
-                          onChange={(e) => setNoteText(e.target.value)}
-                          placeholder="e.g. Shift live launch until copy arrives next week"
-                          className="h-9 flex-1 border border-[var(--line)] bg-[var(--paper)] px-3 font-sans text-[12px] text-[var(--ink)] outline-none focus:border-[var(--acc)]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onResolveConflict(cf.id, noteText || "Aligned schedule with client");
-                            setEditingId(null);
-                          }}
-                          className="h-9 cursor-pointer bg-[var(--acc)] px-4 font-mono text-[11px] font-semibold uppercase text-white hover:bg-[var(--ink)]"
-                        >
-                          Resolve Conflict
-                        </button>
+                      <div className="mt-3 border-t border-[var(--line)] pt-3">
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <input
+                            type="text"
+                            value={noteText}
+                            onChange={(e) => setNoteText(e.target.value)}
+                            placeholder="e.g. Shift live launch until copy arrives next week"
+                            className="h-9 flex-1 border border-[var(--line)] bg-[var(--paper)] px-3 font-sans text-[12px] text-[var(--ink)] outline-none focus:border-[var(--acc)]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onResolveConflict(cf.id, noteText || "Launch date aligned after copy delivery");
+                              setEditingId(null);
+                            }}
+                            className="h-9 cursor-pointer bg-[var(--acc)] px-4 font-mono text-[11px] font-semibold uppercase text-white hover:bg-[var(--ink)]"
+                          >
+                            Resolve Conflict
+                          </button>
+                        </div>
+                        {renderNoteLintWarning()}
                       </div>
                     ) : (
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
@@ -300,7 +350,7 @@ export function AuditTriageTab({
 
           <div className="space-y-2.5">
             {unclear.map((c) => {
-              const lift = computeClaimWhatIfLift(session.claims, session.conflicts, c.dim);
+              const lift = computeClaimWhatIfLift(session.claims, session.conflicts, c.dim, strictOpts);
               const isEditing = editingId === c.id;
               return (
                 <div
@@ -376,26 +426,29 @@ export function AuditTriageTab({
                   </div>
 
                   {isEditing && (
-                    <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="text"
-                        value={noteText}
-                        onChange={(e) => setNoteText(e.target.value)}
-                        placeholder="Enter concrete confirmed requirement (e.g. Target launch Jan 20)"
-                        className="h-9 flex-1 border border-[var(--line)] bg-[var(--paper)] px-3 font-sans text-[12px] text-[var(--ink)] outline-none focus:border-[var(--acc)]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (noteText.trim()) {
-                            onResolveClaim(c.id, noteText);
-                            setEditingId(null);
-                          }
-                        }}
-                        className="h-9 cursor-pointer bg-[var(--ink)] px-3.5 font-mono text-[10px] font-semibold uppercase text-[var(--paper)] hover:bg-[var(--acc)]"
-                      >
-                        Save Confirmed
-                      </button>
+                    <div className="mt-2.5">
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="text"
+                          value={noteText}
+                          onChange={(e) => setNoteText(e.target.value)}
+                          placeholder="Enter concrete confirmed requirement (e.g. Target launch Jan 20)"
+                          className="h-9 flex-1 border border-[var(--line)] bg-[var(--paper)] px-3 font-sans text-[12px] text-[var(--ink)] outline-none focus:border-[var(--acc)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (noteText.trim()) {
+                              onResolveClaim(c.id, noteText);
+                              setEditingId(null);
+                            }
+                          }}
+                          className="h-9 cursor-pointer bg-[var(--ink)] px-3.5 font-mono text-[10px] font-semibold uppercase text-[var(--paper)] hover:bg-[var(--acc)]"
+                        >
+                          Save Confirmed
+                        </button>
+                      </div>
+                      {renderNoteLintWarning()}
                     </div>
                   )}
                 </div>
@@ -417,9 +470,21 @@ export function AuditTriageTab({
           </div>
 
           <div className="space-y-2.5">
-            {traps.map((trap) => (
+            {traps.map((trap) => {
+              const trapLift = trap.resolved
+                ? 0
+                : computeTrapWhatIfLift(
+                    session.claims,
+                    session.conflicts,
+                    session.dependencyTraps,
+                    trap.id,
+                    session.briefEdits
+                  );
+              return (
               <div
                 key={trap.id}
+                onMouseEnter={() => onHoverLift(trapLift)}
+                onMouseLeave={() => onHoverLift(0)}
                 className={`border border-[var(--line)] p-4 ${
                   trap.resolved ? "bg-[var(--bg)] opacity-75" : "bg-[var(--warn-bg)]"
                 }`}
@@ -433,9 +498,13 @@ export function AuditTriageTab({
                       {trap.label}
                     </h4>
                   </div>
-                  {trap.resolved && (
+                  {trap.resolved ? (
                     <span className="border border-[var(--ok)] bg-[var(--ok-bg)] px-2 py-0.5 font-mono text-[10px] uppercase text-[var(--ok)]">
                       Resolved
+                    </span>
+                  ) : (
+                    <span className="num border border-[#b45309] bg-[var(--paper-pure)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#92400e]">
+                      {trapLift > 0 ? `+${trapLift} pts` : "−5 pts / cap ≤79"}
                     </span>
                   )}
                 </div>
@@ -461,7 +530,8 @@ export function AuditTriageTab({
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -478,7 +548,7 @@ export function AuditTriageTab({
 
           <div className="divide-y divide-[var(--line)] border border-[var(--line)] bg-[var(--paper)]">
             {missing.map((m) => {
-              const lift = computeClaimWhatIfLift(session.claims, session.conflicts, m.dim);
+              const lift = computeClaimWhatIfLift(session.claims, session.conflicts, m.dim, strictOpts);
               const isEditing = editingId === m.id;
               return (
                 <div
@@ -512,26 +582,29 @@ export function AuditTriageTab({
                   </div>
 
                   {isEditing && (
-                    <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="text"
-                        value={noteText}
-                        onChange={(e) => setNoteText(e.target.value)}
-                        placeholder={m.promptHint}
-                        className="h-9 flex-1 border border-[var(--line)] bg-[var(--paper-pure)] px-3 font-sans text-[12px] text-[var(--ink)] outline-none focus:border-[var(--acc)]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (noteText.trim()) {
-                            onResolveClaim(m.id, noteText);
-                            setEditingId(null);
-                          }
-                        }}
-                        className="h-9 cursor-pointer bg-[var(--ink)] px-3.5 font-mono text-[10px] font-semibold uppercase text-[var(--paper)] hover:bg-[var(--acc)]"
-                      >
-                        Confirm
-                      </button>
+                    <div className="mt-2.5">
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="text"
+                          value={noteText}
+                          onChange={(e) => setNoteText(e.target.value)}
+                          placeholder={m.promptHint}
+                          className="h-9 flex-1 border border-[var(--line)] bg-[var(--paper-pure)] px-3 font-sans text-[12px] text-[var(--ink)] outline-none focus:border-[var(--acc)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (noteText.trim()) {
+                              onResolveClaim(m.id, noteText);
+                              setEditingId(null);
+                            }
+                          }}
+                          className="h-9 cursor-pointer bg-[var(--ink)] px-3.5 font-mono text-[10px] font-semibold uppercase text-[var(--paper)] hover:bg-[var(--acc)]"
+                        >
+                          Confirm
+                        </button>
+                      </div>
+                      {renderNoteLintWarning()}
                     </div>
                   )}
                 </div>

@@ -1,15 +1,29 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Copy, CheckSquare, Square, Clock, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CheckSquare, Clock, Copy, Square } from "lucide-react";
 import {
   DIMENSION_LABELS,
+  computeClaimWhatIfLift,
+  computeConflictWhatIfLift,
+  computeTrapWhatIfLift,
   formatQuestionsForChannel,
+  lintBriefText,
   rehydrateText,
   type BriefSession,
   type CompiledArtifacts,
   type QuestionChannel,
 } from "@/lib/firewall";
+
+const STUB_RE =
+  /\b(?:tbd|tba|todo|xxx|coming\s+soon|will\s+decide\s+later|we'?ll\s+see|not\s+sure\s+yet|figure\s+out\s+later|to\s+be\s+decided)\b|\?{2,}/i;
+
+function getReplyLintTerms(text: string): string[] {
+  const out = new Set<string>(lintBriefText(text).map((h) => h.term));
+  const stub = STUB_RE.exec(text);
+  if (stub?.[0]) out.add(stub[0]);
+  return Array.from(out);
+}
 
 interface QuestionsTabProps {
   session: BriefSession;
@@ -28,6 +42,12 @@ export function QuestionsTab({
 }: QuestionsTabProps) {
   const [channel, setChannel] = useState<QuestionChannel>("whatsapp");
   const [rehydratePreview, setRehydratePreview] = useState<boolean>(true);
+  const [customReplies, setCustomReplies] = useState<Record<string, string>>({});
+
+  const strictOpts = {
+    dependencyTraps: session.dependencyTraps,
+    briefEdits: session.briefEdits,
+  };
 
   const composedMessage = useMemo(() => {
     const rawMsg = formatQuestionsForChannel(session.questions, channel, session.title);
@@ -88,16 +108,46 @@ export function QuestionsTab({
                 </button>
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase">
-                    <span className={`border px-1.5 py-0.5 font-semibold ${prioBadge}`}>
-                      {q.priority}
-                    </span>
-                    <span className="text-[var(--ink-2)]">{DIMENSION_LABELS[q.dim]}</span>
-                    {q.answered && (
-                      <span className="inline-flex items-center gap-1 text-[var(--ok)]">
-                        <CheckCircle2 className="h-3 w-3" /> Answered
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`border px-1.5 py-0.5 font-semibold ${prioBadge}`}>
+                        {q.priority}
                       </span>
-                    )}
+                      <span className="text-[var(--ink-2)]">{DIMENSION_LABELS[q.dim]}</span>
+                      {q.answered && (
+                        <span className="inline-flex items-center gap-1 text-[var(--ok)]">
+                          <CheckCircle2 className="h-3 w-3" /> Answered
+                        </span>
+                      )}
+                    </div>
+                    {!q.answered && (() => {
+                      const qLift = q.linkedConflictId
+                        ? computeConflictWhatIfLift(
+                            session.claims,
+                            session.conflicts,
+                            q.linkedConflictId,
+                            strictOpts
+                          )
+                        : q.linkedTrapId
+                          ? computeTrapWhatIfLift(
+                              session.claims,
+                              session.conflicts,
+                              session.dependencyTraps,
+                              q.linkedTrapId,
+                              session.briefEdits
+                            )
+                          : computeClaimWhatIfLift(
+                              session.claims,
+                              session.conflicts,
+                              q.dim,
+                              strictOpts
+                            );
+                      return qLift > 0 ? (
+                        <span className="num border border-[var(--acc)] bg-[rgba(255,61,0,0.08)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--acc)]">
+                          +{qLift} pts
+                        </span>
+                      ) : null;
+                    })()}
                   </div>
 
                   <h4 className="mt-1.5 font-sans text-[14px] font-semibold text-[var(--ink)]">
@@ -123,6 +173,59 @@ export function QuestionsTab({
                       );
                     })}
                   </div>
+
+                  {/* Custom Client Reply Input with live vagueness warning */}
+                  {!q.answered && (() => {
+                    const draft = customReplies[q.id] ?? "";
+                    const replyLint = getReplyLintTerms(draft);
+                    return (
+                      <div className="mt-2.5">
+                        <div className="flex flex-col gap-1.5 sm:flex-row">
+                          <input
+                            type="text"
+                            value={draft}
+                            onChange={(e) =>
+                              setCustomReplies((prev) => ({ ...prev, [q.id]: e.target.value }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && draft.trim()) {
+                                e.preventDefault();
+                                onMarkAnswered(q.id, draft.trim());
+                                setCustomReplies((prev) => ({ ...prev, [q.id]: "" }));
+                              }
+                            }}
+                            placeholder="Custom client reply… (e.g. Jan 20, 2027 · ₹60,000 fixed)"
+                            aria-label={`Custom reply for question ${idx + 1}`}
+                            className="h-8 min-w-0 flex-1 border border-[var(--line)] bg-[var(--paper)] px-2.5 font-sans text-[12px] text-[var(--ink)] outline-none focus:border-[var(--acc)]"
+                          />
+                          <button
+                            type="button"
+                            disabled={!draft.trim()}
+                            onClick={() => {
+                              onMarkAnswered(q.id, draft.trim());
+                              setCustomReplies((prev) => ({ ...prev, [q.id]: "" }));
+                            }}
+                            className="h-8 shrink-0 cursor-pointer bg-[var(--ink)] px-3 font-mono text-[9.5px] font-semibold uppercase text-[var(--paper)] hover:bg-[var(--acc)] disabled:opacity-40"
+                          >
+                            Apply
+                          </button>
+                        </div>
+                        {replyLint.length > 0 && (
+                          <div className="mt-1 flex items-start gap-1.5 font-mono text-[9.5px] text-[var(--acc)]">
+                            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                            <span>
+                              Vague/open wording detected:{" "}
+                              {replyLint
+                                .slice(0, 6)
+                                .map((t) => `"${t}"`)
+                                .join(", ")}{" "}
+                              — applying keeps Readiness capped ≤ 69 (BLOCKED_VAGUE).
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

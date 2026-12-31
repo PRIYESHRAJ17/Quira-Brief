@@ -18,6 +18,7 @@ import {
   createVersionSnapshot,
   detectDependencyTraps,
   ensureVersions,
+  lintBriefText,
   maskPii,
   normalizeSourceText,
   scanVagueness,
@@ -401,7 +402,10 @@ export function useBriefWorkbench() {
         const updatedBase = updater(prev);
         const withReadiness: BriefSession = {
           ...updatedBase,
-          readiness: computeReadiness(updatedBase.claims, updatedBase.conflicts),
+          readiness: computeReadiness(updatedBase.claims, updatedBase.conflicts, {
+            dependencyTraps: updatedBase.dependencyTraps,
+            briefEdits: updatedBase.briefEdits,
+          }),
           updatedAt: new Date().toISOString(),
         };
         const next: BriefSession = snapshot
@@ -433,7 +437,10 @@ export function useBriefWorkbench() {
             id: c.id,
             status: "confirmed",
             dim: c.dim,
-            title: c.title,
+            title:
+              lintBriefText(c.title).length > 0
+                ? `Confirmed · ${DIMENSION_LABELS[c.dim]}`
+                : c.title,
             statement: note,
             partial: false,
             evidence: c.status === "missing" ? null : c.evidence,

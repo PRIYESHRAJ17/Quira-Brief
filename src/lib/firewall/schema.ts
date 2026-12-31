@@ -234,6 +234,9 @@ export interface ReadinessBreakdown {
   rawSubtotal: number;
   conflictPenalty: number;
   unresolvedConflicts: number;
+  trapPenalty?: number;
+  unresolvedTraps?: number;
+  vagueBlockedDims?: number;
   verdict: KickoffVerdict;
   verdictLabel: string;
   dimensions: DimensionScore[];

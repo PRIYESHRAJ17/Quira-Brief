@@ -12,3 +12,5 @@ export * from "./proof-bench";
 export * from "./versioning";
 export * from "./revision-gate";
 export * from "./bundle-export";
+export * from "./naive-brief-simulator";
+export * from "./brief-print";
