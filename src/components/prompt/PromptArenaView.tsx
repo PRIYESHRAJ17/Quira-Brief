@@ -70,7 +70,12 @@ export function PromptArenaView({
   };
   const toggleSwap = () => {
     setSwappedByMatchup((prev) => ({ ...prev, [matchup.id]: !prev[matchup.id] }));
-    setVote(null);
+    setVotesByMatchup((prev) => {
+      const cur = prev[matchup.id] ?? null;
+      const flipped: ArenaVote =
+        cur === "left" ? "right" : cur === "right" ? "left" : cur;
+      return { ...prev, [matchup.id]: flipped };
+    });
   };
 
   const sideA = swapped ? matchup.right : matchup.left;

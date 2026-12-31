@@ -69,6 +69,8 @@ export interface RunPromptEvalParams {
   isLockedStopMode: boolean;
   rehydratePii: boolean;
   isoDate?: string;
+  /** Optional human-confirmed extra context (e.g. synced /grill-me answers, expectedResults, bound vars) whose dates are grounded. */
+  groundedExtraText?: string;
 }
 
 /**
@@ -148,14 +150,36 @@ export function runPromptEval(params: RunPromptEvalParams): PromptEvalReport {
     severity: "critical",
     detail:
       quotedConfirmed.length === 0
-        ? "No quote-backed confirmed claims yet (abstention safe)."
+        ? confirmedClaims.length > 0
+          ? `${confirmedClaims.length} human/grill-confirmed claim(s) anchored (0 raw quote offsets required).`
+          : "No quote-backed confirmed claims yet (abstention safe)."
         : allTraceable
           ? `${offsetMatches}/${quotedConfirmed.length} confirmed quote offset(s) anchored.`
           : `Only ${offsetMatches}/${quotedConfirmed.length} quote offset(s) present.`,
   };
 
-  // 2. no_invented_dates — dates in prompt must exist in source text (or match Line-1 date grounding / filter)
-  const sourceLower = session.rawSource.toLowerCase();
+  // 2. no_invented_dates — dates in prompt must exist in source text, human-confirmed briefEdits/claims/resolutions,
+  //    synced /grill-me answers, or Line-1 date grounding / search_after_date_filter
+  const groundedParts: string[] = [session.rawSource];
+  for (const editVal of Object.values(session.briefEdits ?? {})) {
+    if (editVal) groundedParts.push(editVal);
+  }
+  for (const c of confirmedClaims) {
+    groundedParts.push(c.statement);
+    if (c.provenance === "human" && c.humanNote) groundedParts.push(c.humanNote);
+    if (c.evidence?.quote) groundedParts.push(c.evidence.quote);
+  }
+  for (const cf of session.conflicts) {
+    if (cf.resolved && cf.resolutionNote) groundedParts.push(cf.resolutionNote);
+  }
+  for (const trap of session.dependencyTraps) {
+    if (trap.resolved && trap.resolutionNote) groundedParts.push(trap.resolutionNote);
+  }
+  if (params.groundedExtraText) {
+    groundedParts.push(params.groundedExtraText);
+  }
+  const groundedCorpusLower = groundedParts.join("\n").toLowerCase();
+
   const allowedDates = new Set<string>();
   if (params.isoDate) allowedDates.add(params.isoDate.toLowerCase());
   const todayLineMatch = /^Today is (\d{4}-\d{2}-\d{2})\./m.exec(content);
@@ -171,7 +195,7 @@ export function runPromptEval(params: RunPromptEvalParams): PromptEvalReport {
       const near = content.slice(Math.max(0, idx - 40), idx + d.length + 10);
       if (near.includes("search_after_date_filter")) return false;
     }
-    return !sourceLower.includes(low);
+    return !groundedCorpusLower.includes(low);
   });
   const a2: EvalAssertionResult = {
     id: "no_invented_dates",

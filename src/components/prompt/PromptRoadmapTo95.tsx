@@ -22,6 +22,8 @@ interface PromptRoadmapTo95Props {
   openTbcDimLabels: string[];
   hasUnsyncedGrillAnswers: boolean;
   unansweredGrillCount: number;
+  failedCriticalEvals?: Array<{ id: string; label: string; detail: string }>;
+  onOpenEval?: () => void;
   onTightenVagueSpecs: () => void;
   onSyncGrillNow: () => void;
   onOpenGrill: () => void;
@@ -73,6 +75,8 @@ export function PromptRoadmapTo95({
   openTbcDimLabels,
   hasUnsyncedGrillAnswers,
   unansweredGrillCount,
+  failedCriticalEvals = [],
+  onOpenEval,
   onTightenVagueSpecs,
   onSyncGrillNow,
   onOpenGrill,
@@ -152,6 +156,19 @@ export function PromptRoadmapTo95({
         icon: "grill",
       });
     }
+  }
+
+  if (failedCriticalEvals.length > 0 && onOpenEval) {
+    const labels = failedCriticalEvals.map((e) => e.label).join(", ");
+    steps.push({
+      id: "critical-eval",
+      title: `Fix ${failedCriticalEvals.length} critical eval failure(s): ${labels}`,
+      detail: `${failedCriticalEvals[0]!.detail} Any failing critical assertion caps score brutally at ≤ 64.`,
+      impact: "Removes ≤ 64 cap",
+      cta: "Inspect Eval & Fix →",
+      onClick: onOpenEval,
+      icon: "guardrails",
+    });
   }
 
   if (unresolvedVarCount > 0) {

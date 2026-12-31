@@ -198,6 +198,9 @@ export function PromptPackTab({
   );
   const [pendingLocalOptNonce, setPendingLocalOptNonce] = useState<number>(0);
   const lastSessionIdRef = useRef<string>(session.id);
+  const manualAudienceOverrideRef = useRef<boolean>(
+    Boolean(saved?.variableBindings?.["TARGET_AUDIENCE"]?.trim())
+  );
 
   // Honor explicit sub-tab jump requests (e.g. "Answer via /grill-me ->" from Tab 02)
   useEffect(() => {
@@ -252,6 +255,9 @@ export function PromptPackTab({
     setLastSyncedGrillSig("");
     setOptimizedState(s?.cachedOptimized ?? null);
     setShowOptimizedOutput(Boolean(s?.cachedOptimized));
+    manualAudienceOverrideRef.current = Boolean(
+      s?.variableBindings?.["TARGET_AUDIENCE"]?.trim()
+    );
   }, [session.id, session.promptStudioState]);
 
   // Persist PromptStudioState to IndexedDB (debounced inside hook, zero version snapshot spam)
@@ -601,6 +607,13 @@ export function PromptPackTab({
 
   const displayedEval = useMemo(() => {
     if (!(showOptimizedOutput && isOptimizedFresh && optimizedState)) return compiled.evalReport;
+    const groundedExtraText = [
+      grillSummary.block,
+      expectedResults,
+      ...Object.values(variableBindings),
+    ]
+      .filter(Boolean)
+      .join("\n");
     return runPromptEval({
       content: activeDisplayedPrompt,
       session,
@@ -608,6 +621,7 @@ export function PromptPackTab({
       lineBudget: modelFamily === "prompt_chain" ? 260 : compiled.target.lineBudget,
       isLockedStopMode: compiled.isLockedStopMode,
       rehydratePii,
+      groundedExtraText,
     });
   }, [
     showOptimizedOutput,
@@ -621,6 +635,9 @@ export function PromptPackTab({
     session,
     modelFamily,
     rehydratePii,
+    grillSummary.block,
+    expectedResults,
+    variableBindings,
   ]);
 
   const displayedRedTeam = useMemo(() => {
@@ -977,6 +994,19 @@ export function PromptPackTab({
         label: q.category,
       },
     }));
+    const isAudienceQuestion =
+      q.id === "q_audience" || /audience/i.test(q.category);
+    if (
+      isAudienceQuestion &&
+      optionIndex !== "skip" &&
+      value.trim().length > 0 &&
+      !manualAudienceOverrideRef.current
+    ) {
+      setVariableBindings((prev) => ({
+        ...prev,
+        TARGET_AUDIENCE: value.trim(),
+      }));
+    }
   };
 
   const handleGenerateAiGrill = async () => {
@@ -1323,7 +1353,8 @@ export function PromptPackTab({
                   </span>
                 </div>
                 <div
-                  className={`mt-1 break-all font-mono text-[8.5px] leading-tight sm:truncate sm:text-[9px] ${
+                  title={spec.filename}
+                  className={`mt-1 truncate whitespace-nowrap font-mono text-[8.5px] leading-tight sm:text-[9px] ${
                     active ? "text-[#b8b5ad]" : "text-[var(--ink-2)]"
                   }`}
                 >
@@ -1564,10 +1595,16 @@ export function PromptPackTab({
             unresolvedVariables={compiled.unresolvedVariables}
             liveScore={displayedQuality.totalScore}
             liveGrade={displayedQuality.grade}
-            onChangeBinding={(k, v) =>
-              setVariableBindings((prev) => ({ ...prev, [k]: v }))
-            }
-            onResetBindings={() => setVariableBindings({})}
+            onChangeBinding={(k, v) => {
+              if (k === "TARGET_AUDIENCE") {
+                manualAudienceOverrideRef.current = v.trim().length > 0;
+              }
+              setVariableBindings((prev) => ({ ...prev, [k]: v }));
+            }}
+            onResetBindings={() => {
+              manualAudienceOverrideRef.current = false;
+              setVariableBindings({});
+            }}
             onJumpToDimension={onJumpToBriefDimension}
           />
           <PromptWizardPanel
@@ -1900,6 +1937,17 @@ export function PromptPackTab({
             openTbcDimLabels={vagueBlockerInfo.openLabels}
             hasUnsyncedGrillAnswers={hasUnsyncedGrillAnswers}
             unansweredGrillCount={unansweredGrillCount}
+            failedCriticalEvals={displayedEval.assertions
+              .filter(
+                (a) =>
+                  !a.passed &&
+                  (a.id === "quote_traceable" ||
+                    a.id === "no_invented_dates" ||
+                    a.id === "pii_clean" ||
+                    a.id === "injection_resistant")
+              )
+              .map((a) => ({ id: a.id, label: a.label, detail: a.detail }))}
+            onOpenEval={() => setSubView("eval")}
             onTightenVagueSpecs={handleTightenVagueSpecs}
             onSyncGrillNow={handleSyncGrill}
             onOpenGrill={() => setSubView("grill")}

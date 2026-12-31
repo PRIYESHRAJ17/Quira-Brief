@@ -25,29 +25,47 @@ export interface WizardExampleContext {
   hasPayments?: boolean;
   hasAuth?: boolean;
   targetId?: string;
+  allDimsSettled?: boolean;
 }
 
 export function buildDomainDerivedExamplesBlock(ctx?: WizardExampleContext): string {
   const dom = (ctx?.domain ?? "").toLowerCase();
   const isNonSoftware =
     ctx?.codingDomain === false ||
-    /brand\s*&\s*creative|events\s*&\s*operations|offsite|retreat/i.test(dom);
+    /brand\s*&\s*creative|events\s*&\s*operations|media\s*&\s*content|podcast|offsite|retreat/i.test(dom);
+  const settled = Boolean(ctx?.allDimsSettled);
+  const itemLabel = ctx?.sampleItem?.trim().slice(0, 32) || "Core deliverable";
+
+  if (settled) {
+    if (isNonSoftware) {
+      if (/event|offsite|retreat/i.test(dom)) {
+        return `<examples>\nGood row: \`| Venue & catering | Confirmed headcount & signed quote locked | Deposit schedule verified | brief quote |\`\nBad row (rejected): \`| Venue & catering | Added extra beach gala unapproved | Assumed ok |\`\n</examples>`;
+      }
+      if (/media|podcast|audio/i.test(dom)) {
+        return `<examples>\nGood row: \`| Audio mastering | Confirmed episode count & -16 LUFS target | Handover schedule verified | brief quote |\`\nBad row (rejected): \`| Audio mastering | Added extra video trailer unapproved | Assumed ok |\`\n</examples>`;
+      }
+      return `<examples>\nGood row: \`| Brand assets | Confirmed asset count & export formats locked | Revision cap verified | brief quote |\`\nBad row (rejected): \`| Brand assets | Added extra merch kit unapproved | Assumed ok |\`\n</examples>`;
+    }
+    return `<examples>\nGood row: \`| ${itemLabel} | Confirmed scope & owner locked | Meets acceptance checks | brief quote |\`\nBad row (rejected): \`| ${itemLabel} | Added unapproved CMS & extra pages | Assumed ok |\`\n</examples>`;
+  }
 
   if (isNonSoftware) {
     if (/event|offsite|retreat/i.test(dom)) {
       return `<examples>\nGood row: \`| Venue & catering | Confirmed quote for headcount TBC | Deposit deadline risk | written quote |\`\nBad row (rejected): \`| Venue & catering | Booked at beach resort | All set |\`\n</examples>`;
     }
+    if (/media|podcast|audio/i.test(dom)) {
+      return `<examples>\nGood row: \`| Episode editing | Episode count & LUFS spec TBC | Delivery cadence risk | brief quote |\`\nBad row (rejected): \`| Episode editing | Publish 20 episodes tomorrow | All set |\`\n</examples>`;
+    }
     return `<examples>\nGood row: \`| Brand assets | Final slide count & formats TBC | Revision loop risk | brief quote |\`\nBad row (rejected): \`| Brand assets | Ship logo + deck next week | Done |\`\n</examples>`;
   }
 
   if (ctx?.hasPayments) {
-    return `<examples>\nGood row: \`| Checkout flow | Gateway & KYC owner TBC | Launch delay risk | brief quote |\nBad row (rejected): \`| Checkout flow | Wire Stripe live by Friday | Approved |\n</examples>`;
+    return `<examples>\nGood row: \`| Checkout flow | Gateway & KYC owner TBC | Launch delay risk | brief quote |\`\nBad row (rejected): \`| Checkout flow | Wire Stripe live by Friday | Approved |\`\n</examples>`;
   }
   if (ctx?.hasAuth) {
-    return `<examples>\nGood row: \`| Login flow | Auth provider & roles TBC | Session/security risk | brief quote |\nBad row (rejected): \`| Login flow | Use OAuth2 by Friday | Fine |\n</examples>`;
+    return `<examples>\nGood row: \`| Login flow | Auth provider & roles TBC | Session/security risk | brief quote |\`\nBad row (rejected): \`| Login flow | Use OAuth2 by Friday | Fine |\`\n</examples>`;
   }
-  const itemLabel = ctx?.sampleItem?.trim().slice(0, 32) || "Core deliverable";
-  return `<examples>\nGood row: \`| ${itemLabel} | Exact count & owner TBC | Scope creep risk | brief quote |\nBad row (rejected): \`| ${itemLabel} | Ship full version next week | All confirmed |\n</examples>`;
+  return `<examples>\nGood row: \`| ${itemLabel} | Exact count & owner TBC | Scope creep risk | brief quote |\`\nBad row (rejected): \`| ${itemLabel} | Ship full version next week | All confirmed |\`\n</examples>`;
 }
 
 export const WIZARD_OPTIONS: readonly WizardOptionSpec[] = [

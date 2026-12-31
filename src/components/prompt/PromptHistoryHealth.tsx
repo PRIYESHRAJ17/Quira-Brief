@@ -215,22 +215,27 @@ export function PromptHistoryHealth({
             {showHealth ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
           {showHealth && (
-            <div className="overflow-x-auto border-t border-[var(--line)] p-2.5 sm:p-3">
-              <table className="w-full min-w-[340px] font-mono text-[9.5px] sm:text-[10px]">
+            <div className="overflow-x-auto border-t border-[var(--line)] p-2 sm:p-3">
+              <table className="w-full table-fixed font-mono text-[9.5px] sm:min-w-[420px] sm:table-auto sm:text-[10.5px]">
                 <thead>
                   <tr className="border-b border-[var(--line)] text-left text-[8.5px] uppercase text-[var(--ink-2)] sm:text-[9px]">
-                    <th className="py-1 pr-2 whitespace-nowrap">Tier</th>
-                    <th className="py-1 pr-2">Model</th>
+                    <th className="w-[30px] py-1 pr-1.5 whitespace-nowrap sm:w-auto sm:pr-2">Tier</th>
+                    <th className="py-1 pr-1.5 sm:pr-2">Model</th>
                     <th className="hidden py-1 pr-2 whitespace-nowrap sm:table-cell">OK / Err</th>
                     <th className="hidden py-1 pr-2 whitespace-nowrap sm:table-cell">Avg ms</th>
-                    <th className="py-1 whitespace-nowrap">Status</th>
+                    <th className="w-[64px] py-1 text-right whitespace-nowrap sm:w-auto sm:text-left">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {healthRows.map((row) => (
                     <tr key={row.id} className="border-b border-[var(--line)] last:border-b-0">
-                      <td className="num py-1.5 pr-2 whitespace-nowrap text-[var(--ink-2)]">T{row.tier}</td>
-                      <td className="py-1.5 pr-2 break-all text-[var(--ink)] sm:break-normal">{row.id}</td>
+                      <td className="num py-1.5 pr-1.5 whitespace-nowrap text-[var(--ink-2)] sm:pr-2">T{row.tier}</td>
+                      <td
+                        title={row.id}
+                        className="max-w-[140px] truncate py-1.5 pr-1.5 text-[var(--ink)] sm:max-w-none sm:pr-2"
+                      >
+                        {row.id}
+                      </td>
                       <td className="num hidden py-1.5 pr-2 whitespace-nowrap sm:table-cell">
                         {row.successes}/{row.errors}
                       </td>
@@ -238,22 +243,27 @@ export function PromptHistoryHealth({
                         {row.avgLatencyMs > 0 ? `${row.avgLatencyMs}ms` : "—"}
                       </td>
                       <td
-                        className={`py-1.5 whitespace-nowrap uppercase ${
+                        className={`py-1.5 text-right whitespace-nowrap uppercase sm:text-left ${
                           row.cooldownRemainingSec > 0 ? "text-[var(--acc)]" : "text-[var(--ok)]"
                         }`}
                       >
                         {row.cooldownRemainingSec > 0
-                          ? `Cooldown ${row.cooldownRemainingSec}s`
+                          ? `CD ${row.cooldownRemainingSec}s`
                           : "Ready"}
                       </td>
                     </tr>
                   ))}
                   <tr className="border-t border-[var(--line)] bg-[var(--bg)]">
-                    <td className="num py-1.5 pr-2 whitespace-nowrap text-[var(--ink-2)]">T7</td>
-                    <td className="max-w-[170px] truncate py-1.5 pr-2 text-[var(--ink)] sm:max-w-none">local:deterministic-ts</td>
+                    <td className="num py-1.5 pr-1.5 whitespace-nowrap text-[var(--ink-2)] sm:pr-2">T7</td>
+                    <td
+                      title="local:deterministic-ts"
+                      className="max-w-[140px] truncate py-1.5 pr-1.5 text-[var(--ink)] sm:max-w-none sm:pr-2"
+                    >
+                      local:deterministic-ts
+                    </td>
                     <td className="num hidden py-1.5 pr-2 whitespace-nowrap text-[var(--ink-2)] sm:table-cell">∞ / 0</td>
                     <td className="num hidden py-1.5 pr-2 whitespace-nowrap text-[var(--ink-2)] sm:table-cell">&lt;15ms</td>
-                    <td className="py-1.5 whitespace-nowrap uppercase text-[var(--ok)]">Ready</td>
+                    <td className="py-1.5 text-right whitespace-nowrap uppercase text-[var(--ok)] sm:text-left">Ready</td>
                   </tr>
                 </tbody>
               </table>

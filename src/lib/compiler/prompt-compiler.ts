@@ -1589,6 +1589,8 @@ export function compileVerifiedPrompt(
       hasAuth:
         session.dependencyTraps.some((t) => t.ruleId === "auth" || t.ruleId === "enterprise_sso"),
       targetId: spec.id,
+      allDimsSettled:
+        session.readiness.score >= 100 || (!isLockedStopMode && revisionGate.blockerCount === 0),
     }
   );
 
@@ -1719,6 +1721,14 @@ export function compileVerifiedPrompt(
       : compiledTextRaw;
   const content = options.overrideContent ?? compiledText;
 
+  const groundedExtraText = [
+    options.grillAnswersBlock ?? "",
+    options.expectedResults ?? "",
+    ...Object.values(safeBindings),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
   const evalReport = runPromptEval({
     content,
     session,
@@ -1727,6 +1737,7 @@ export function compileVerifiedPrompt(
     isLockedStopMode,
     rehydratePii: options.rehydratePii,
     isoDate,
+    groundedExtraText,
   });
 
   const redTeamReport = runAdversarialRedTeam(content, spec.id);
