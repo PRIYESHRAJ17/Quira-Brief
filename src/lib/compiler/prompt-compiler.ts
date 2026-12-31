@@ -132,6 +132,8 @@ export interface PromptCompileOptions {
   includeExamples?: boolean;
   expectedResults?: string;
   refinementNotes?: readonly string[];
+  grillAnswersBlock?: string;
+  grillGoalOverride?: string;
   isoDate?: string;
 }
 
@@ -315,6 +317,8 @@ interface PromptContext {
   followUps: FollowUpPromptChip[];
   wizardMarkdown: string;
   targetAudienceBlock: string;
+  grillAnswersBlock: string;
+  grillGoalBlock: string;
   expectedResultsBlock: string;
   refinementBlock: string;
   options: PromptCompileOptions;
@@ -360,6 +364,14 @@ ${filterJson}
 
 function renderSharedAddons(ctx: PromptContext, includeFollowUpsHere: boolean): string {
   const blocks: string[] = [];
+  if (ctx.grillGoalBlock) {
+    blocks.push(`<custom_prompt_goal>\n${ctx.grillGoalBlock}\n</custom_prompt_goal>`);
+  }
+  if (ctx.grillAnswersBlock) {
+    blocks.push(
+      `<personalized_interview_specs>\n${ctx.grillAnswersBlock}\n</personalized_interview_specs>`
+    );
+  }
   if (ctx.targetAudienceBlock) {
     blocks.push(`<target_audience>\n${ctx.targetAudienceBlock}\n</target_audience>`);
   }
@@ -910,6 +922,15 @@ function renderCompact(ctx: PromptContext): string {
   if (ctx.targetAudienceBlock) {
     lines.push("", `<target_audience>\n${ctx.targetAudienceBlock}\n</target_audience>`);
   }
+  if (ctx.grillGoalBlock) {
+    lines.push("", `<custom_prompt_goal>\n${ctx.grillGoalBlock}\n</custom_prompt_goal>`);
+  }
+  if (ctx.grillAnswersBlock) {
+    lines.push(
+      "",
+      `<personalized_interview_specs>\n${ctx.grillAnswersBlock}\n</personalized_interview_specs>`
+    );
+  }
   return lines.join("\n");
 }
 
@@ -1010,7 +1031,10 @@ export function scoreCompiledPrompt(
     content
   );
   const zeroOpenBlockers = ctx.revisionGate.blockerCount === 0 && ctx.conflictLines.length === 0;
-  const hasExtras = hasExpectedOrWizard || Boolean(ctx.refinementBlock);
+  const hasExtras =
+    hasExpectedOrWizard ||
+    Boolean(ctx.refinementBlock) ||
+    Boolean(ctx.grillAnswersBlock);
   const boundaries =
     (hasExclusions ? 7 : 0) + (zeroOpenBlockers ? 4 : 0) + (hasExtras ? 4 : 0);
   if (!hasExclusions) {
@@ -1297,6 +1321,10 @@ export function compileVerifiedPrompt(
       : safeField(maskPii(expectedRaw).maskedText)
     : "";
 
+  const grillGoalRaw = (options.grillGoalOverride ?? "").trim();
+  const grillGoalBlock = grillGoalRaw ? sanitizeVarValue(grillGoalRaw) : "";
+  const grillAnswersBlock = (options.grillAnswersBlock ?? "").trim();
+
   const notes = (options.refinementNotes ?? []).map((n) => n.trim()).filter(Boolean);
   const refinementBlock =
     notes.length > 0
@@ -1334,6 +1362,8 @@ export function compileVerifiedPrompt(
     followUps,
     wizardMarkdown: wizardResult.markdown,
     targetAudienceBlock,
+    grillAnswersBlock,
+    grillGoalBlock,
     expectedResultsBlock,
     refinementBlock,
     options,
@@ -1359,6 +1389,7 @@ export function compileVerifiedPrompt(
       checksBlock: acceptanceChecks.join("\n"),
       questionsBlock: questionLines.join("\n"),
       targetAudience: targetAudienceBlock || undefined,
+      grillAnswersBlock: grillAnswersBlock || undefined,
       codingDomain,
     });
     rawContent = [

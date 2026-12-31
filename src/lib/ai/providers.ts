@@ -154,6 +154,23 @@ export const OPTIMIZER_SCHEMA_HINT = `Return ONLY a single valid JSON object mat
   "estimatedScore": 0
 }`;
 
+export const GRILL_QUESTIONS_SCHEMA_HINT = `Return ONLY a single valid JSON object matching exactly:
+{
+  "questions": [
+    {
+      "id": "q_short_slug",
+      "index": 1,
+      "dim": "deliverables|features|timeline|ownership|constraints|definition_of_done",
+      "category": "Short 2-3 Word Label",
+      "question": "Crisp personalized multiple-choice question?",
+      "whyItMatters": "1 short sentence explaining why this matters",
+      "options": ["Recommended concrete option", "Alternative option 2", "Alternative option 3"],
+      "recommendedIndex": 0
+    }
+  ]
+}
+Generate 8 to 10 questions. Never invent client facts as confirmed.`;
+
 export function isNonRetryableAuthError(err: unknown): boolean {
   const lower = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
   return (

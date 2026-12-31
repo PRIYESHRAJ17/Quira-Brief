@@ -330,6 +330,22 @@ export interface PromptStudioState {
   expectedResults: string;
   refinementNotes: string[];
   cachedOptimized?: CachedOptimizedPromptState | null;
+  grillAnswers?: Record<
+    string,
+    { optionIndex: number | "custom" | "skip"; value: string; label: string }
+  >;
+  grillGoalOverride?: string;
+  grillCustomQuestions?: Array<{
+    id: string;
+    index: number;
+    dim: BriefDimension;
+    category: string;
+    question: string;
+    whyItMatters: string;
+    options: string[];
+    recommendedIndex: number;
+    branchTag?: string;
+  }>;
 }
 
 export interface BriefVersionSnapshot {
@@ -344,6 +360,7 @@ export interface BriefVersionSnapshot {
     | "tag_span"
     | "edit_brief"
     | "answer_question"
+    | "grill_interview"
     | "rollback";
   readinessScore: number;
   verdict: KickoffVerdict;

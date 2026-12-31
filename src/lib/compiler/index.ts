@@ -6,4 +6,5 @@ export * from "./prompt-wizard";
 export * from "./prompt-diff";
 export * from "./prompt-eval";
 export * from "./meta-optimizer";
+export * from "./grill-interviewer";
 export * from "./prompt-compiler";

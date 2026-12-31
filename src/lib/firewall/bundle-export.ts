@@ -21,6 +21,8 @@ export interface PromptPackMetadata {
   redTeamPassed?: number;
   redTeamTotal?: number;
   naiveVsOptimizedDelta?: number;
+  grillAnsweredCount?: number;
+  grillTotalCount?: number;
 }
 
 export interface ProjectAuditBundle {

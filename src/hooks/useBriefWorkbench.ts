@@ -676,6 +676,80 @@ export function useBriefWorkbench() {
     [mutateActiveSession, showToast]
   );
 
+  const applyGrillAnswersToBrief = useCallback(
+    (updates: Array<{ dim: BriefDimension; label: string; value: string }>) => {
+      if (updates.length === 0) return;
+      const byDim = new Map<BriefDimension, string[]>();
+      for (const u of updates) {
+        const clean = maskPii(u.value.trim()).maskedText;
+        if (!clean) continue;
+        const list = byDim.get(u.dim) ?? [];
+        list.push(`${u.label}: ${clean}`);
+        byDim.set(u.dim, list);
+      }
+      if (byDim.size === 0) return;
+
+      mutateActiveSession(
+        (s) => {
+          const nextEdits = { ...s.briefEdits };
+          for (const [dim, lines] of byDim) {
+            nextEdits[dim] = lines.join("; ");
+          }
+          const nowIso = new Date().toISOString();
+          const coveredDims = new Set(byDim.keys());
+          const updatedClaims: VerifiedClaim[] = s.claims.map((c) => {
+            if (!coveredDims.has(c.dim)) return c;
+            if (c.status === "confirmed" && !c.partial) return c;
+            const summary = (byDim.get(c.dim) ?? []).join("; ");
+            return {
+              id: c.id,
+              status: "confirmed" as const,
+              dim: c.dim,
+              title: c.title,
+              statement: summary,
+              partial: false as const,
+              evidence: c.status === "missing" ? null : c.evidence,
+              provenance: "human" as const,
+              humanNote: summary,
+              resolvedAt: nowIso,
+            };
+          });
+          // Ensure dimensions answered via Grill-Me have at least one confirmed claim if none existed
+          for (const [dim, lines] of byDim) {
+            if (!updatedClaims.some((c) => c.dim === dim)) {
+              const summary = lines.join("; ");
+              updatedClaims.push({
+                id: `claim-grill-${dim}-${generateId()}`,
+                status: "confirmed",
+                dim,
+                title: `Grill-Me: ${dim.replace(/_/g, " ")}`,
+                statement: summary,
+                partial: false,
+                evidence: null,
+                provenance: "human",
+                humanNote: summary,
+                resolvedAt: nowIso,
+              });
+            }
+          }
+          return {
+            ...s,
+            claims: updatedClaims,
+            briefEdits: nextEdits,
+          };
+        },
+        {
+          reason: "grill_interview",
+          label: `Applied Grill-Me Q&A (${updates.length} answers)`,
+        }
+      );
+      showToast(
+        `Synced ${updates.length} Grill-Me answer(s) to brief & recorded new version`
+      );
+    },
+    [mutateActiveSession, showToast]
+  );
+
   const rollbackToVersion = useCallback(
     (targetVersion: number) => {
       if (!activeSession) return;
@@ -788,6 +862,7 @@ export function useBriefWorkbench() {
     toggleChecklistItem,
     toggleQuestionIncluded,
     markQuestionAnswered,
+    applyGrillAnswersToBrief,
     rollbackToVersion,
     loadSession,
     removeSession,

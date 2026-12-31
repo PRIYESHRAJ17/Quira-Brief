@@ -19,29 +19,41 @@ import {
   PROMPT_TARGETS,
   QUICK_REFINE_CHIPS,
   WIZARD_OPTIONS,
+  buildGrillAnswersBlock,
   buildNaiveRequestPrompt,
+  collectBriefSyncUpdates,
   compileVerifiedPrompt,
+  generateGrillQuestions,
   runAdversarialRedTeam,
   runLocalMetaOptimizer,
   runPromptEval,
+  type GrillAnswerMap,
+  type GrillQuestion,
   type PromptCompileMode,
   type PromptModelFamily,
   type PromptTargetId,
 } from "@/lib/compiler";
+import type { GrillQuestionsResponse } from "@/lib/ai/grill-questions-handler";
 import type { OptimizePromptResponse } from "@/lib/ai/optimize-prompt-handler";
 import {
   buildProjectAuditBundle,
+  compileBriefArtifacts,
+  computeReadiness,
   ensureVersions,
   maskPii,
+  verifyRevisionAgainstFindings,
+  type BriefDimension,
   type BriefSession,
   type CachedOptimizedPromptState,
   type CompiledArtifacts,
   type PromptStudioState,
   type RevisionGateReport,
 } from "@/lib/firewall";
+import { PromptArenaView, type ArenaMatchup } from "./prompt/PromptArenaView";
 import { PromptChainView } from "./prompt/PromptChainView";
 import { PromptDiffView } from "./prompt/PromptDiffView";
 import { PromptEvalMatrix } from "./prompt/PromptEvalMatrix";
+import { PromptGrillWizard } from "./prompt/PromptGrillWizard";
 import { PromptHistoryHealth } from "./prompt/PromptHistoryHealth";
 import { PromptVariablesDrawer } from "./prompt/PromptVariablesDrawer";
 import { PromptWizardPanel } from "./prompt/PromptWizardPanel";
@@ -51,12 +63,15 @@ interface PromptPackTabProps {
   artifacts: CompiledArtifacts;
   revisionGate: RevisionGateReport;
   onRollback: (targetVersion: number) => void;
+  onSyncGrillToBrief?: (
+    updates: Array<{ dim: BriefDimension; label: string; value: string }>
+  ) => void;
   onUpdateStudioState?: (state: PromptStudioState) => void;
   onJumpToBriefDimension?: (dim: string) => void;
   onNotify: (msg: string) => void;
 }
 
-type StudioSubView = "studio" | "diff" | "vars" | "eval" | "history";
+type StudioSubView = "grill" | "studio" | "arena" | "diff" | "vars" | "eval" | "history";
 
 const MODE_OPTIONS: Array<{ id: PromptCompileMode; label: string; hint: string }> = [
   { id: "strict", label: "Strict", hint: "Zero-invention native target format" },
@@ -109,6 +124,7 @@ export function PromptPackTab({
   artifacts,
   revisionGate,
   onRollback,
+  onSyncGrillToBrief,
   onUpdateStudioState,
   onJumpToBriefDimension,
   onNotify,
@@ -142,6 +158,17 @@ export function PromptPackTab({
   const [expectedResults, setExpectedResults] = useState(saved?.expectedResults ?? "");
   const [refinementNotes, setRefinementNotes] = useState<string[]>(saved?.refinementNotes ?? []);
   const [refineInput, setRefineInput] = useState("");
+  const [grillAnswers, setGrillAnswers] = useState<GrillAnswerMap>(
+    (saved?.grillAnswers as GrillAnswerMap) ?? {}
+  );
+  const [grillGoalOverride, setGrillGoalOverride] = useState<string>(
+    saved?.grillGoalOverride ?? ""
+  );
+  const [grillCustomQuestions, setGrillCustomQuestions] = useState<GrillQuestion[] | undefined>(
+    saved?.grillCustomQuestions as GrillQuestion[] | undefined
+  );
+  const [isGeneratingGrill, setIsGeneratingGrill] = useState(false);
+  const [arenaMatchupId, setArenaMatchupId] = useState<string>("grill_before_after");
 
   const [subView, setSubView] = useState<StudioSubView>("studio");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -175,6 +202,9 @@ export function PromptPackTab({
     setIncludeExamples(s?.includeExamples ?? false);
     setExpectedResults(s?.expectedResults ?? "");
     setRefinementNotes(s?.refinementNotes ?? []);
+    setGrillAnswers((s?.grillAnswers as GrillAnswerMap) ?? {});
+    setGrillGoalOverride(s?.grillGoalOverride ?? "");
+    setGrillCustomQuestions(s?.grillCustomQuestions as GrillQuestion[] | undefined);
     setOptimizedState(s?.cachedOptimized ?? null);
     setShowOptimizedOutput(Boolean(s?.cachedOptimized));
   }, [session.id, session.promptStudioState]);
@@ -199,6 +229,9 @@ export function PromptPackTab({
       expectedResults,
       refinementNotes,
       cachedOptimized: optimizedState,
+      grillAnswers,
+      grillGoalOverride,
+      grillCustomQuestions,
     };
     onUpdateStudioState(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -219,6 +252,85 @@ export function PromptPackTab({
     expectedResults,
     refinementNotes,
     optimizedState,
+    grillAnswers,
+    grillGoalOverride,
+    grillCustomQuestions,
+  ]);
+
+  const grillQuestions = useMemo(
+    () =>
+      grillCustomQuestions && grillCustomQuestions.length >= 8
+        ? grillCustomQuestions
+        : generateGrillQuestions(session, artifacts, revisionGate, grillAnswers, grillGoalOverride),
+    [grillCustomQuestions, session, artifacts, revisionGate, grillAnswers, grillGoalOverride]
+  );
+
+  const grillSummary = useMemo(
+    () => buildGrillAnswersBlock(grillQuestions, grillAnswers, { rehydratePii }),
+    [grillQuestions, grillAnswers, rehydratePii]
+  );
+
+  const versions = useMemo(() => ensureVersions(session), [session]);
+  const latestVersion = versions[versions.length - 1]!;
+  const healthRows = session.audit.providerHealth ?? [];
+
+  // True un-interviewed v1 baseline so Arena "Before vs After Grill-Me" stays accurate even after Sync to Brief!
+  const preGrillCompiled = useMemo(() => {
+    const v1 = versions[0];
+    const baseSession: BriefSession =
+      v1 && v1.version === 1 && versions.length > 1
+        ? {
+            ...session,
+            claims: v1.claims,
+            conflicts: v1.conflicts,
+            dependencyTraps: v1.dependencyTraps,
+            questions: v1.questions,
+            briefEdits: v1.briefEdits,
+            readiness: computeReadiness(v1.claims, v1.conflicts),
+          }
+        : session;
+    const baseArtifacts = baseSession === session ? artifacts : compileBriefArtifacts(baseSession);
+    const baseGate =
+      baseSession === session
+        ? revisionGate
+        : verifyRevisionAgainstFindings(baseSession, baseArtifacts);
+    return compileVerifiedPrompt(baseSession, baseArtifacts, baseGate, {
+      target,
+      mode,
+      modelFamily,
+      includeQuotes,
+      includeExclusions,
+      includeAcceptanceChecks,
+      includeFollowUps,
+      rehydratePii,
+      cursorGlobs,
+      cursorAlwaysApply,
+      variableBindings,
+      wizardIds,
+      includeExamples,
+      expectedResults,
+      refinementNotes,
+    });
+  }, [
+    versions,
+    session,
+    artifacts,
+    revisionGate,
+    target,
+    mode,
+    modelFamily,
+    includeQuotes,
+    includeExclusions,
+    includeAcceptanceChecks,
+    includeFollowUps,
+    rehydratePii,
+    cursorGlobs,
+    cursorAlwaysApply,
+    variableBindings,
+    wizardIds,
+    includeExamples,
+    expectedResults,
+    refinementNotes,
   ]);
 
   const compiled = useMemo(
@@ -239,6 +351,8 @@ export function PromptPackTab({
         includeExamples,
         expectedResults,
         refinementNotes,
+        grillAnswersBlock: grillSummary.block,
+        grillGoalOverride,
       }),
     [
       session,
@@ -259,6 +373,8 @@ export function PromptPackTab({
       includeExamples,
       expectedResults,
       refinementNotes,
+      grillSummary.block,
+      grillGoalOverride,
     ]
   );
 
@@ -346,10 +462,6 @@ export function PromptPackTab({
     compiled.target.id,
   ]);
 
-  const versions = useMemo(() => ensureVersions(session), [session]);
-  const latestVersion = versions[versions.length - 1]!;
-  const healthRows = session.audit.providerHealth ?? [];
-
   const markCopied = (id: string, msg: string) => {
     setCopiedId(id);
     onNotify(msg);
@@ -400,6 +512,8 @@ export function PromptPackTab({
         naiveVsOptimizedDelta:
           ((isOptimizedFresh ? optimizedState?.estimatedScore : undefined) ??
             compiled.quality.totalScore) - naiveScore,
+        grillAnsweredCount: grillSummary.answeredCount,
+        grillTotalCount: grillSummary.totalCount,
       },
     });
     const jsonText = JSON.stringify(bundle, null, 2);
@@ -562,8 +676,251 @@ export function PromptPackTab({
     setWizardIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const handleSelectGrillAnswer = (
+    q: GrillQuestion,
+    optionIndex: number | "custom" | "skip",
+    value: string
+  ) => {
+    setGrillAnswers((prev) => ({
+      ...prev,
+      [q.id]: {
+        optionIndex,
+        value,
+        label: q.category,
+      },
+    }));
+  };
+
+  const handleGenerateAiGrill = async () => {
+    setIsGeneratingGrill(true);
+    try {
+      const resp = await fetch("/api/grill-questions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rawSource: maskPii(session.maskedSource).maskedText,
+          detectedDomain: session.detectedDomain,
+          title: session.title,
+          customGoal: maskPii(grillGoalOverride).maskedText,
+          piiShieldEnabled: session.piiShieldEnabled,
+          forceLocal: false,
+        }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = (await resp.json()) as GrillQuestionsResponse;
+      if (data.engine === "cloud" && data.questions.length >= 8) {
+        setGrillCustomQuestions(data.questions);
+        onNotify(`Generated ${data.questions.length} AI questions (${data.modelUsed ?? "cloud"})`);
+      } else {
+        setGrillCustomQuestions(undefined);
+        onNotify(data.fallbackReason ?? "Using instant adaptive 10-question engine");
+      }
+    } catch {
+      setGrillCustomQuestions(undefined);
+      onNotify("Cloud unavailable — using instant adaptive 10-question engine");
+    } finally {
+      setIsGeneratingGrill(false);
+    }
+  };
+
+  const handleSyncGrill = () => {
+    if (!onSyncGrillToBrief) return;
+    const updates = collectBriefSyncUpdates(grillQuestions, grillAnswers);
+    if (updates.length === 0) return;
+    onSyncGrillToBrief(updates);
+  };
+
+  const arenaMatchups = useMemo<ArenaMatchup[]>(() => {
+    if (subView !== "arena") return [];
+    const baseOpts = {
+      mode,
+      includeQuotes,
+      includeExclusions,
+      includeAcceptanceChecks,
+      includeFollowUps,
+      rehydratePii,
+      cursorGlobs,
+      cursorAlwaysApply,
+      variableBindings,
+      wizardIds,
+      includeExamples,
+      expectedResults,
+      refinementNotes,
+      grillAnswersBlock: grillSummary.block,
+      grillGoalOverride,
+    };
+    const stdRes = compileVerifiedPrompt(session, artifacts, revisionGate, {
+      ...baseOpts,
+      target: "universal",
+      modelFamily: "standard_chat",
+    });
+    const reasRes = compileVerifiedPrompt(session, artifacts, revisionGate, {
+      ...baseOpts,
+      target: "universal",
+      modelFamily: "reasoning",
+    });
+    const pplxRes = compileVerifiedPrompt(session, artifacts, revisionGate, {
+      ...baseOpts,
+      target: "perplexity",
+      modelFamily: "deep_research",
+    });
+    const claudeRes = compileVerifiedPrompt(session, artifacts, revisionGate, {
+      ...baseOpts,
+      target: "claude-code",
+      modelFamily: "coding_agent",
+    });
+    const cursorRes = compileVerifiedPrompt(session, artifacts, revisionGate, {
+      ...baseOpts,
+      target: "cursor",
+      modelFamily: "coding_agent",
+    });
+
+    const list: ArenaMatchup[] = [
+      {
+        id: "grill_before_after",
+        label: "Before vs After Grill-Me",
+        left: {
+          id: "pre-grill",
+          label: "Before Grill-Me",
+          subtitle: `${target} · un-interviewed baseline`,
+          content: preGrillCompiled.content,
+          score: preGrillCompiled.quality.totalScore,
+          evalReport: preGrillCompiled.evalReport,
+        },
+        right: {
+          id: "post-grill",
+          label: "After Grill-Me",
+          subtitle: `${grillSummary.answeredCount}/${grillSummary.totalCount} Qs answered`,
+          content: compiled.content,
+          score: compiled.quality.totalScore,
+          evalReport: compiled.evalReport,
+        },
+      },
+      {
+        id: "std_vs_reasoning",
+        label: "Standard vs Reasoning",
+        left: {
+          id: "std",
+          label: "Standard Chat",
+          subtitle: "Prefix cache + role + rubric",
+          content: stdRes.content,
+          score: stdRes.quality.totalScore,
+          evalReport: stdRes.evalReport,
+        },
+        right: {
+          id: "reas",
+          label: "Reasoning (o3/R1)",
+          subtitle: "Zero CoT nagging · goal-first",
+          content: reasRes.content,
+          score: reasRes.quality.totalScore,
+          evalReport: reasRes.evalReport,
+        },
+      },
+      {
+        id: "univ_vs_pplx",
+        label: "Universal vs Perplexity",
+        left: {
+          id: "univ",
+          label: "Universal CTCO",
+          subtitle: "verified-prompt.md",
+          content: stdRes.content,
+          score: stdRes.quality.totalScore,
+          evalReport: stdRes.evalReport,
+        },
+        right: {
+          id: "pplx",
+          label: "Perplexity RAG",
+          subtitle: "Plain-keyword queries + [web:1]",
+          content: pplxRes.content,
+          score: pplxRes.quality.totalScore,
+          evalReport: pplxRes.evalReport,
+        },
+      },
+      {
+        id: "claude_vs_cursor",
+        label: "Claude vs Cursor .mdc",
+        left: {
+          id: "claude",
+          label: "CLAUDE.md",
+          subtitle: "<200 lines + DoD",
+          content: claudeRes.content,
+          score: claudeRes.quality.totalScore,
+          evalReport: claudeRes.evalReport,
+        },
+        right: {
+          id: "cursor",
+          label: "Cursor .mdc",
+          subtitle: "YAML frontmatter + globs",
+          content: cursorRes.content,
+          score: cursorRes.quality.totalScore,
+          evalReport: cursorRes.evalReport,
+        },
+      },
+      {
+        id: "compiled_vs_opt",
+        label: "Compiled vs AI-Optimized",
+        disabled: !(isOptimizedFresh && optimizedState),
+        left: {
+          id: "comp",
+          label: "Compiled Verified",
+          subtitle: compiled.filename,
+          content: compiled.content,
+          score: compiled.quality.totalScore,
+          evalReport: compiled.evalReport,
+        },
+        right: {
+          id: "opt",
+          label: optimizedState?.engine === "cloud" ? "AI-Optimized" : "Meta-Optimized",
+          subtitle: optimizedState?.modelUsed ?? "Run Optimize first",
+          content: isOptimizedFresh && optimizedState ? optimizedState.prompt : compiled.content,
+          score:
+            isOptimizedFresh && optimizedState?.estimatedScore !== undefined
+              ? optimizedState.estimatedScore
+              : compiled.quality.totalScore,
+          evalReport: displayedEval,
+        },
+      },
+    ];
+    return list;
+  }, [
+    subView,
+    mode,
+    includeQuotes,
+    includeExclusions,
+    includeAcceptanceChecks,
+    includeFollowUps,
+    rehydratePii,
+    cursorGlobs,
+    cursorAlwaysApply,
+    variableBindings,
+    wizardIds,
+    includeExamples,
+    expectedResults,
+    refinementNotes,
+    grillSummary.block,
+    grillSummary.answeredCount,
+    grillSummary.totalCount,
+    grillGoalOverride,
+    session,
+    artifacts,
+    revisionGate,
+    target,
+    preGrillCompiled,
+    compiled,
+    isOptimizedFresh,
+    optimizedState,
+    displayedEval,
+  ]);
+
   const subTabs: Array<{ id: StudioSubView; label: string; shortLabel: string; badge?: string }> = [
+    {
+      id: "grill",
+      label: "Grill Me",
+      shortLabel: "Grill",
+      badge: `${grillSummary.answeredCount}/${grillSummary.totalCount}`,
+    },
     { id: "studio", label: "Studio", shortLabel: "Studio" },
+    { id: "arena", label: "Arena", shortLabel: "Arena" },
     { id: "diff", label: "Diff", shortLabel: "Diff" },
     {
       id: "vars",
@@ -788,6 +1145,40 @@ export function PromptPackTab({
       </div>
 
       {/* 3. Active Sub-View */}
+      {subView === "grill" && (
+        <PromptGrillWizard
+          questions={grillQuestions}
+          answers={grillAnswers}
+          customGoal={grillGoalOverride}
+          isGeneratingAi={isGeneratingGrill}
+          onChangeCustomGoal={(goal) => {
+            setGrillGoalOverride(goal);
+            setGrillCustomQuestions(undefined);
+          }}
+          onSelectAnswer={handleSelectGrillAnswer}
+          onResetAnswers={() => {
+            setGrillAnswers({});
+            setGrillCustomQuestions(undefined);
+          }}
+          onGenerateAiQuestions={() => void handleGenerateAiGrill()}
+          onSyncToBrief={handleSyncGrill}
+          onOpenStudio={() => setSubView("studio")}
+          onOpenArena={() => {
+            setArenaMatchupId("grill_before_after");
+            setSubView("arena");
+          }}
+        />
+      )}
+
+      {subView === "arena" && (
+        <PromptArenaView
+          matchups={arenaMatchups}
+          activeMatchupId={arenaMatchupId}
+          onSelectMatchup={setArenaMatchupId}
+          onNotify={onNotify}
+        />
+      )}
+
       {subView === "diff" && (
         <PromptDiffView
           naivePrompt={naivePrompt}
@@ -848,6 +1239,19 @@ export function PromptPackTab({
 
       {subView === "studio" && (
         <div className="space-y-4">
+          {grillSummary.answeredCount === 0 && (
+            <button
+              type="button"
+              onClick={() => setSubView("grill")}
+              className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 border border-[var(--acc)] bg-[rgba(255,61,0,0.06)] px-3.5 py-2.5 text-left font-mono text-[10px] transition-colors hover:bg-[rgba(255,61,0,0.12)]"
+            >
+              <span className="text-[var(--ink)]">
+                Want a hyper-personalized prompt? Answer <strong>10 quick /grill-me Qs</strong>{" "}
+                (options + type your own)
+              </span>
+              <span className="font-semibold uppercase text-[var(--acc)]">Start Grill-Me →</span>
+            </button>
+          )}
           {/* Quality Autopsy & Optimizer Actions */}
           <div className="tick bg-[var(--paper-pure)] p-3.5 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">

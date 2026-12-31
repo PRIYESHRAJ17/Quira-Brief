@@ -316,6 +316,7 @@ export default function HomePage() {
                       artifacts={wb.compiledArtifacts}
                       revisionGate={wb.revisionGate}
                       onRollback={wb.rollbackToVersion}
+                      onSyncGrillToBrief={wb.applyGrillAnswersToBrief}
                       onUpdateStudioState={wb.updatePromptStudioState}
                       onJumpToBriefDimension={handleJumpToBriefDimension}
                       onNotify={wb.showToast}
