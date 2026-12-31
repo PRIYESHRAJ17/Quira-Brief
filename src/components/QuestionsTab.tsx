@@ -7,6 +7,7 @@ import {
   computeClaimWhatIfLift,
   computeConflictWhatIfLift,
   computeTrapWhatIfLift,
+  extractClientNameFromSession,
   formatQuestionsForChannel,
   lintBriefText,
   rehydrateText,
@@ -49,13 +50,15 @@ export function QuestionsTab({
     briefEdits: session.briefEdits,
   };
 
+  const clientName = useMemo(() => extractClientNameFromSession(session), [session]);
+
   const composedMessage = useMemo(() => {
-    const rawMsg = formatQuestionsForChannel(session.questions, channel, session.title);
+    const rawMsg = formatQuestionsForChannel(session.questions, channel, session.title, clientName);
     if (rehydratePreview && session.piiMap.length > 0) {
       return rehydrateText(rawMsg, session.piiMap);
     }
     return rawMsg;
-  }, [session.questions, session.title, session.piiMap, channel, rehydratePreview]);
+  }, [session.questions, session.title, session.piiMap, channel, rehydratePreview, clientName]);
 
   const handleCopy = async () => {
     try {
@@ -72,7 +75,7 @@ export function QuestionsTab({
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
           <span>
-            Prioritised Client Questions ({session.questions.filter((q) => !q.answered).length} open)
+            Prioritised Client Questions ({session.questions.filter((q) => q.included && !q.answered).length} open)
           </span>
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3 w-3 text-[var(--acc)]" />
@@ -98,6 +101,7 @@ export function QuestionsTab({
                   type="button"
                   onClick={() => onToggleIncluded(q.id)}
                   className="mt-0.5 cursor-pointer text-[var(--ink-2)] hover:text-[var(--ink)]"
+                  aria-pressed={q.included}
                   aria-label={`${q.included ? "Exclude" : "Include"} question ${idx + 1}`}
                 >
                   {q.included ? (

@@ -20,6 +20,8 @@ interface StrictBriefTabProps {
   session: BriefSession;
   artifacts: CompiledArtifacts;
   revisionGate: RevisionGateReport;
+  clientSafe?: boolean;
+  onToggleClientSafe?: () => void;
   onEditField: (dim: BriefDimension, value: string) => void;
   onTightenVagueSpecs?: () => void;
   onJumpToTriageDim?: (dim: BriefDimension) => void;
@@ -55,6 +57,8 @@ export function StrictBriefTab({
   session,
   artifacts,
   revisionGate,
+  clientSafe: controlledClientSafe,
+  onToggleClientSafe,
   onEditField,
   onTightenVagueSpecs,
   onJumpToTriageDim,
@@ -62,7 +66,12 @@ export function StrictBriefTab({
   onJumpToGrill,
   onNotify,
 }: StrictBriefTabProps) {
-  const [clientSafe, setClientSafe] = useState(false);
+  const [internalClientSafe, setInternalClientSafe] = useState(false);
+  const clientSafe = controlledClientSafe ?? internalClientSafe;
+  const toggleClientSafe = () => {
+    if (onToggleClientSafe) onToggleClientSafe();
+    else setInternalClientSafe((v) => !v);
+  };
 
   const handlePrintPdf = () => {
     const mode = openPrintableBrief(session, artifacts, revisionGate, { clientSafe });
@@ -140,18 +149,19 @@ export function StrictBriefTab({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
         <div>
           <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
-            Live Silent-Assumption Linter Active
+            {clientSafe ? "Client Sign-Off Preview" : "Live Silent-Assumption Linter Active"}
           </div>
           <p className="mt-0.5 text-[12px] text-[var(--ink-2)]">
-            Unstated dimensions stay locked as <strong>To be confirmed</strong>. Typing vague words
-            triggers instant inline warnings.
+            {clientSafe
+              ? "Clean client-facing view — internal audit tags, source quotes, and secrets are hidden."
+              : <>Unstated dimensions stay locked as <strong>To be confirmed</strong>. Typing vague words triggers instant inline warnings.</>}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setClientSafe((v) => !v)}
+            onClick={toggleClientSafe}
             className={`btn--ghost ${
               clientSafe ? "border-[var(--ok)] text-[var(--ok)]" : ""
             }`}
@@ -180,8 +190,8 @@ export function StrictBriefTab({
         </div>
       </div>
 
-      {/* Revision Verification Gate Strip */}
-      <div
+      {/* Revision Verification Gate Strip (internal audit view only — stripped in CLIENT-SAFE mode) */}
+      {!clientSafe && <div
         className={`tick p-3.5 ${
           revisionGate.canRelease
             ? "bg-[var(--ok-bg)]"
@@ -263,7 +273,7 @@ export function StrictBriefTab({
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* 6 Canonical Editable Strict Brief Fields */}
       <div className="space-y-4">
@@ -293,11 +303,13 @@ export function StrictBriefTab({
                     </span>
                   ) : (
                     <span className="border border-[var(--ok)] bg-[var(--ok-bg)] px-2 py-0.5 font-mono text-[9px] uppercase text-[var(--ok)]">
-                      {field.editedByUser
-                        ? "Human Edited"
-                        : field.provenance === "quote"
-                          ? "Quote Anchored"
-                          : "Human Confirmed"}
+                      {clientSafe
+                        ? "Confirmed"
+                        : field.editedByUser
+                          ? "Human Edited"
+                          : field.provenance === "quote"
+                            ? "Quote Anchored"
+                            : "Human Confirmed"}
                     </span>
                   )}
                 </div>
@@ -370,7 +382,12 @@ export function StrictBriefTab({
               ? "Pending Confirmation Before Kickoff"
               : "Auto-Synced Out-of-Scope Guardrails"}
           </span>
-          <span className="num text-[var(--acc)]">{artifacts.outOfScopeClauses.length} clauses</span>
+          {(!clientSafe || artifacts.outOfScopeClauses.length > 0) && (
+            <span className="num text-[var(--acc)]">
+              {artifacts.outOfScopeClauses.length}{" "}
+              {artifacts.outOfScopeClauses.length === 1 ? "item" : "items"}
+            </span>
+          )}
         </div>
 
         {artifacts.outOfScopeClauses.length === 0 ? (

@@ -20,7 +20,18 @@ export function PromptVariablesDrawer({
   onResetBindings,
   onJumpToDimension,
 }: PromptVariablesDrawerProps) {
+  const requiredVars = variables.filter((v) => v.required);
+  const optionalVars = variables.filter((v) => !v.required);
+  const filledRequired = requiredVars.filter((v) => (bindings[v.key] ?? "").trim().length > 0).length;
   const filledCount = variables.filter((v) => (bindings[v.key] ?? "").trim().length > 0).length;
+  const badgeText =
+    unresolvedVariables.length > 0
+      ? `${unresolvedVariables.length} TBC Open`
+      : requiredVars.length > 0
+        ? `${filledRequired}/${requiredVars.length} Required Bound`
+        : filledCount > 0
+          ? `${filledCount} Optional Set`
+          : `0 Required · ${optionalVars.length} Optional`;
 
   return (
     <div className="tick bg-[var(--paper-pure)] p-4">
@@ -37,9 +48,7 @@ export function PromptVariablesDrawer({
                 : "border-[var(--ok)] bg-[var(--ok-bg)] text-[var(--ok)]"
             }`}
           >
-            {unresolvedVariables.length > 0
-              ? `${unresolvedVariables.length} TBC Open`
-              : `${filledCount}/${variables.length} Bound`}
+            {badgeText}
           </span>
           {filledCount > 0 && (
             <button
@@ -54,8 +63,9 @@ export function PromptVariablesDrawer({
       </div>
 
       <p className="mb-3 text-[11px] text-[var(--ink-2)]">
-        Unbound variables remain explicitly preserved as <code>{`{{KEY}} /* TBC */`}</code> inside
-        the compiled prompt — nothing is ever guessed silently.
+        Required open-gap variables emit directly as <code>{`{{KEY}} /* TBC */`}</code> inside the
+        prompt until bound. Optional context fields (such as <code>{`TARGET_AUDIENCE`}</code>) are
+        inserted cleanly only when filled in.
       </p>
 
       <div className="space-y-2.5">

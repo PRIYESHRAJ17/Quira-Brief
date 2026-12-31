@@ -44,6 +44,9 @@ export function scanVagueness(rawSource: string): VaguenessSpan[] {
     while ((match = regex.exec(rawSource)) !== null) {
       const start = match.index;
       const end = start + match[0].length;
+      if (isConversationalFalsePositive(entry.term, rawSource, start, end)) {
+        continue;
+      }
       candidates.push({
         id: `vague-${start}-${end}`,
         term: entry.term,
@@ -76,6 +79,37 @@ export function scanVagueness(rawSource: string): VaguenessSpan[] {
 
   accepted.sort((a, b) => a.start - b.start);
   return accepted;
+}
+
+/**
+ * Suppresses conversational chat filler (e.g. "Okay cool", "sounds cool", "cool thanks",
+ * standalone "cool!" turn) while keeping design descriptors like "cool website" or "make it cool".
+ */
+function isConversationalFalsePositive(
+  term: string,
+  rawSource: string,
+  start: number,
+  end: number
+): boolean {
+  const lowerTerm = term.toLowerCase();
+  if (lowerTerm !== "cool") return false;
+
+  const before = rawSource.slice(Math.max(0, start - 32), start);
+  const after = rawSource.slice(end, Math.min(rawSource.length, end + 24));
+
+  // Preceded by chat acknowledgement words: "okay cool", "ok cool", "yeah cool", "sounds cool", "got it, cool"
+  if (/(?:^|[\s,.:;—–-])(?:okay|ok|oh|yeah|yep|yup|alright|sure|great|nice|got\s+it|sounds|that'?s|thats|looks)[,!\s]*$/i.test(before)) {
+    return true;
+  }
+
+  // Standalone message/line/clause: "] Name: cool" or "\ncool!" or "cool, thanks" / "cool lets"
+  const atStartOfTurn = /(?:^|\n|:\s*)$/.test(before);
+  const followedByChatEnd = /^[\s,!.]*(?:$|[\n]|thanks|thx|got\s+it|let'?s|we'?ll|will\s+do|noted|done|perfect|awesome|bye)/i.test(after);
+  if (atStartOfTurn && followedByChatEnd) {
+    return true;
+  }
+
+  return false;
 }
 
 /**

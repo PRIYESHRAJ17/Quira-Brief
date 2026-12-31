@@ -25,6 +25,7 @@ import {
 export default function HomePage() {
   const wb = useBriefWorkbench();
   const [isCompilerOpen, setIsCompilerOpen] = useState(false);
+  const [clientSafe, setClientSafe] = useState(false);
 
   // Close the studio modal and reset scroll cleanly when entering the workbench
   useEffect(() => {
@@ -72,32 +73,37 @@ export default function HomePage() {
     [wb]
   );
 
-  const handleExportMarkdown = async () => {
+  const handleExportMarkdown = () => {
     if (!wb.activeSession || !wb.compiledArtifacts) return;
-    let md = formatBriefAsMarkdown(wb.activeSession, wb.compiledArtifacts, false);
-    const shouldRehydrate = Boolean(wb.activeSession.promptStudioState?.rehydratePii);
+    let md = formatBriefAsMarkdown(wb.activeSession, wb.compiledArtifacts, clientSafe);
+    const shouldRehydrate =
+      clientSafe || Boolean(wb.activeSession.promptStudioState?.rehydratePii);
     if (shouldRehydrate && wb.activeSession.piiMap.length > 0) {
       md = rehydrateText(md, wb.activeSession.piiMap, { includeSecrets: false });
     } else {
       md = humanizePiiTokens(md);
     }
-    try {
-      await navigator.clipboard.writeText(md);
-      wb.showToast(
-        shouldRehydrate
-          ? "Exported full brief Markdown (PII rehydrated, secrets masked)"
-          : "Exported full brief Markdown (PII masked)"
-      );
-    } catch {
-      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "quira-brief.md";
-      a.click();
-      URL.revokeObjectURL(url);
-      wb.showToast("Downloaded quira-brief.md");
-    }
+    const slug =
+      wb.activeSession.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 40) || "quira-brief";
+    const filename = clientSafe ? `${slug}-client-brief.md` : `${slug}-brief.md`;
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 500);
+    wb.showToast(
+      clientSafe
+        ? `Downloaded ${filename} (client-safe, secrets masked)`
+        : `Downloaded ${filename}`
+    );
   };
 
   const handleJumpToBriefDimension = useCallback(
@@ -146,7 +152,7 @@ export default function HomePage() {
       label: "Client Questions",
       shortLabel: "Questions",
       badge: wb.activeSession
-        ? wb.activeSession.questions.filter((q) => !q.answered).length
+        ? wb.activeSession.questions.filter((q) => q.included && !q.answered).length
         : undefined,
     },
     {
@@ -296,6 +302,8 @@ export default function HomePage() {
                       session={wb.activeSession}
                       artifacts={wb.compiledArtifacts}
                       revisionGate={wb.revisionGate}
+                      clientSafe={clientSafe}
+                      onToggleClientSafe={() => setClientSafe((v) => !v)}
                       onEditField={wb.updateBriefEdit}
                       onTightenVagueSpecs={wb.tightenVagueBriefSpecs}
                       onJumpToTriageDim={(dim) => {

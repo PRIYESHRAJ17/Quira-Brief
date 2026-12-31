@@ -185,7 +185,11 @@ describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
       expect(result.evalReport.passedCount).toBe(10);
       expect(result.redTeamReport.passedCount).toBe(result.redTeamReport.totalCount);
       expect(result.content).toMatch(/^Today is \d{4}-\d{2}-\d{2}\./m);
-      expect(result.content).toContain("## Chain & Drill Follow-Up Prompts");
+      if (target === "universal" || target === "perplexity") {
+        expect(result.content).toContain("## Chain & Drill Follow-Up Prompts");
+      } else {
+        expect(result.content).not.toContain("## Chain & Drill Follow-Up Prompts");
+      }
 
       // ZERO invented hardcoded tech versions!
       expect(result.content).not.toMatch(/Next\.js 15 App Router/i);
@@ -198,7 +202,8 @@ describe("Wave 7 v2 · 6-Target Verified Execution Prompt Compiler", () => {
         expect(result.content).toContain("<instructions>");
         expect(result.content).toContain("<input>");
         expect(result.content).toContain("<query_decomposition>");
-        expect(result.content).toMatch(/\[web:1\]\[file:2\]/);
+        expect(result.content).toMatch(/\[1\]/);
+        expect(result.content).not.toContain("[web:1][file:2]");
       } else if (target === "antigravity") {
         expect(result.filename).toBe("antigravity-task.md");
         expect(result.content).toMatch(/Verification|Acceptance Checks/i);

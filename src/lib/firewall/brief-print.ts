@@ -244,8 +244,9 @@ export function buildPrintableBriefHtml(
 }
 
 /**
- * Opens a clean print preview window (Save as PDF via browser print dialog).
- * Falls back cleanly to downloading a self-contained HTML file if popups are blocked.
+ * Prints the self-contained HTML brief via a hidden same-origin iframe (`contentWindow.print()`)
+ * so browser popup blockers NEVER block PDF print preview or force a raw `.html` download.
+ * Falls back to downloading a self-contained HTML file only if iframe printing throws.
  */
 export function openPrintableBrief(
   session: BriefSession,
@@ -254,19 +255,50 @@ export function openPrintableBrief(
   options: { clientSafe: boolean }
 ): "printed" | "downloaded" {
   const html = buildPrintableBriefHtml(session, artifacts, revisionGate, options);
-  const win = typeof window !== "undefined" ? window.open("", "_blank", "noopener,noreferrer,width=920,height=720") : null;
-  if (win) {
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    win.focus();
-    win.setTimeout(() => {
-      win.print();
-    }, 250);
-    return "printed";
+
+  if (typeof document !== "undefined") {
+    try {
+      const iframe = document.createElement("iframe");
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.setAttribute("sandbox", "allow-modals allow-same-origin");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.style.opacity = "0";
+      iframe.style.pointerEvents = "none";
+
+      const cleanup = () => {
+        window.setTimeout(() => {
+          iframe.parentNode?.removeChild(iframe);
+        }, 1000);
+      };
+
+      iframe.onload = () => {
+        try {
+          const cw = iframe.contentWindow;
+          if (cw) {
+            cw.focus();
+            cw.print();
+          }
+        } catch {
+          // Ignore post-load errors; caller already sees printed state
+        } finally {
+          cleanup();
+        }
+      };
+
+      iframe.srcdoc = html;
+      document.body.appendChild(iframe);
+      return "printed";
+    } catch {
+      // Fall through to download fallback below
+    }
   }
 
-  // Fallback: download self-contained printable HTML file
+  // Fallback: download self-contained printable HTML file only if iframe print fails
   const versions = ensureVersions(session);
   const latestVer = versions[versions.length - 1]?.version ?? 1;
   const slug =

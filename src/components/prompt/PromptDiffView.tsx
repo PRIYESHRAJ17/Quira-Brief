@@ -7,6 +7,7 @@ interface PromptDiffViewProps {
   naivePrompt: string;
   compiledPrompt: string;
   optimizedPrompt: string | null;
+  optimizedEngine?: "cloud" | "local" | null;
   naiveScore?: number;
   compiledScore: number;
   optimizedScore: number | null;
@@ -18,6 +19,7 @@ export function PromptDiffView({
   naivePrompt,
   compiledPrompt,
   optimizedPrompt,
+  optimizedEngine,
   naiveScore,
   compiledScore,
   optimizedScore,
@@ -30,6 +32,8 @@ export function PromptDiffView({
   const effectivePair: DiffPair =
     !optimizedPrompt && pair !== "naive_vs_compiled" ? "naive_vs_compiled" : pair;
 
+  const optLabel = optimizedEngine === "cloud" ? "AI-Optimized" : "Local-Optimized";
+
   const { beforeText, afterText, beforeLabel, afterLabel, scoreDelta } = useMemo(() => {
     const naiveLbl =
       naiveScore !== undefined ? `Naive Request (${naiveScore}/100)` : "Naive Request";
@@ -39,7 +43,7 @@ export function PromptDiffView({
         beforeText: compiledPrompt,
         afterText: optimizedPrompt,
         beforeLabel: `Compiled (${compiledScore}/100)`,
-        afterLabel: `AI-Optimized (${optS}/100)`,
+        afterLabel: `${optLabel} (${optS}/100)`,
         scoreDelta: optS - compiledScore,
       };
     }
@@ -49,7 +53,7 @@ export function PromptDiffView({
         beforeText: naivePrompt,
         afterText: optimizedPrompt,
         beforeLabel: naiveLbl,
-        afterLabel: `AI-Optimized (${optS}/100)`,
+        afterLabel: `${optLabel} (${optS}/100)`,
         scoreDelta: naiveScore !== undefined ? optS - naiveScore : null,
       };
     }
@@ -60,7 +64,7 @@ export function PromptDiffView({
       afterLabel: `Compiled Verified (${compiledScore}/100)`,
       scoreDelta: naiveScore !== undefined ? compiledScore - naiveScore : null,
     };
-  }, [effectivePair, naivePrompt, compiledPrompt, optimizedPrompt, naiveScore, compiledScore, optimizedScore]);
+  }, [effectivePair, naivePrompt, compiledPrompt, optimizedPrompt, optLabel, naiveScore, compiledScore, optimizedScore]);
 
   const diff = useMemo(() => computeLineDiff(beforeText, afterText), [beforeText, afterText]);
   const visibleLines = useMemo(
@@ -78,12 +82,12 @@ export function PromptDiffView({
                 { id: "naive_vs_compiled", label: "Naive → Compiled", disabled: false },
                 {
                   id: "compiled_vs_optimized",
-                  label: "Compiled → Optimized",
+                  label: `Compiled → ${optLabel}`,
                   disabled: !optimizedPrompt,
                 },
                 {
                   id: "naive_vs_optimized",
-                  label: "Naive → Optimized",
+                  label: `Naive → ${optLabel}`,
                   disabled: !optimizedPrompt,
                 },
               ] as const

@@ -76,5 +76,44 @@
       "constraints": ["Privacy/PII rules & cost cap", "Latency target"],
       "definition_of_done": ["Accuracy benchmark threshold", "Prompt-injection & error handling"]
     }
+  },
+  {
+    "id": "backend_api",
+    "label": "Backend / API Service",
+    "keywords": ["api", "webhook", "webhooks", "microservice", "microservices", "node.js", "nodejs", "endpoint", "endpoints", "rest api", "graphql", "kafka", "worker", "cron", "express", "fastify", "hmac", "hmac-sha256", "backend", "server"],
+    "requiredChecks": {
+      "deliverables": ["API endpoints & webhook events list", "Payload/response schemas"],
+      "features": ["Auth/signature verification & retries", "Idempotency & dead-letter handling"],
+      "timeline": ["Staging integration date", "Production cutover date"],
+      "ownership": ["API credentials & staging owner", "Monitoring/alerting owner"],
+      "constraints": ["Runtime version, throughput & budget", "Security/compliance rules"],
+      "definition_of_done": ["Latency/error-rate SLA targets", "Load test & zero-drop verification"]
+    }
+  },
+  {
+    "id": "brand_creative",
+    "label": "Brand & Creative",
+    "keywords": ["brand identity", "logo design", "logo", "brand guidelines", "brand kit", "color palette", "typography", "slide deck", "pitch deck", "presentation deck", "instagram templates", "social templates", "social media templates", "reel", "reels", "brochure design", "stationery", "packaging design", "creative assets", "moodboard", "visual identity"],
+    "requiredChecks": {
+      "deliverables": ["Asset list, formats & dimensions", "Slide/template count"],
+      "features": ["Editable source files (Figma/AI/Canva)", "Motion/video cut lengths & ratios"],
+      "timeline": ["Concept presentation date", "Final asset handoff date"],
+      "ownership": ["Brand inputs, copy & stock licenses", "Final creative approver"],
+      "constraints": ["Budget cap & licensing rules", "2–3 style reference links"],
+      "definition_of_done": ["Export package checklist", "Included revision rounds"]
+    }
+  },
+  {
+    "id": "events_ops",
+    "label": "Events & Operations",
+    "keywords": ["offsite", "corporate event", "retreat", "conference", "summit", "venue", "catering", "hotel", "hotels", "travel", "itinerary", "team building", "goa", "banquet", "event management", "logistics", "attendees", "guests", "keynote", "room block"],
+    "requiredChecks": {
+      "deliverables": ["Venue, catering, travel & activity scope", "Headcount & room count"],
+      "features": ["AV/stage setup & breakout sessions", "Diet, accessibility & transport needs"],
+      "timeline": ["Venue deposit deadline", "Event dates & run-of-show lock"],
+      "ownership": ["Company sign-off lead & attendee list", "Vendor/invoice contact"],
+      "constraints": ["Total budget cap & city/venue class", "Cancellation & insurance terms"],
+      "definition_of_done": ["Vendor bookings confirmed in writing", "Post-event reconciliation report"]
+    }
   }
 ]

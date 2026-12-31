@@ -583,6 +583,106 @@ function replaceTermWholeWord(text: string, term: string, replacement: string): 
   return text.replace(re, replacement);
 }
 
+const TIMELINE_REPLACEMENT_OVERRIDES = new Map<string, string>([
+  ["modern", "on the agreed calendar date"],
+  ["fast", "within 7 business days (target date TBC)"],
+  ["quickly", "by the confirmed milestone date"],
+  ["quick", "within 5 business days"],
+  ["asap", "by the confirmed milestone date"],
+  ["soon", "within 14 calendar days"],
+  ["shortly", "within 10 calendar days"],
+  ["urgent", "expedited milestone (date TBC)"],
+  ["urgently", "expedited milestone (date TBC)"],
+  ["immediately", "starting on confirmed kickoff date"],
+  ["clean", "staged with QA sign-off"],
+  ["simple", "phased v1 milestone"],
+  ["flexible", "date-boxed per sprint"],
+  ["next week", "confirmed weekday next week"],
+  ["this week", "Friday EOD (date TBC)"],
+]);
+
+const CONSTRAINTS_REPLACEMENT_OVERRIDES = new Map<string, string>([
+  ["modern", "specified design tokens & 2 reference URLs"],
+  ["fast", "LCP < 2.0s & Lighthouse >= 90"],
+  ["clean", "structured design system"],
+  ["affordable", "fixed-cap budget"],
+  ["cheap", "fixed-cap budget"],
+  ["tight budget", "fixed-cap budget"],
+  ["budget tight", "fixed-cap budget"],
+  ["scalable", "stateless horizontal architecture"],
+  ["secure", "HTTPS + input validation + OWASP baseline"],
+  ["responsive", "desktop 1440px + mobile 375px"],
+  ["flexible", "modular codebase with documented config"],
+]);
+
+/**
+ * Dimension-aware vagueness scrubber so Timeline "modern fast" never turns into
+ * "contemporary editorial sub-second" — instead tailored to the field's meaning.
+ */
+export function scrubVaguePhrasesForDimension(
+  text: string,
+  dim: BriefDimension
+): { cleaned: string; replacedTerms: string[] } {
+  const replacedTerms: string[] = [];
+  if (!text) return { cleaned: "", replacedTerms };
+
+  const overrideMap =
+    dim === "timeline"
+      ? TIMELINE_REPLACEMENT_OVERRIDES
+      : dim === "constraints"
+        ? CONSTRAINTS_REPLACEMENT_OVERRIDES
+        : null;
+
+  let current = text;
+
+  PLACEHOLDER_STUB_GLOBAL_RE.lastIndex = 0;
+  current = current.replace(PLACEHOLDER_STUB_GLOBAL_RE, (match) => {
+    replacedTerms.push(match);
+    return dim === "timeline" ? "exact date confirmed before kickoff" : "confirmed per milestone";
+  });
+
+  // For timeline: collapse adjacent vague pairs like "modern fast" into one crisp date milestone
+  if (dim === "timeline" && /^\s*(?:modern\s+fast|fast\s+modern)\s*$/i.test(current)) {
+    return {
+      cleaned: "Staging and live launch dates confirmed before kickoff",
+      replacedTerms: ["modern", "fast"],
+    };
+  }
+
+  for (let pass = 0; pass < 3; pass++) {
+    const hits = lintBriefText(current);
+    if (hits.length === 0) break;
+    const sorted = [...hits].sort((a, b) => b.start - a.start);
+    let next = current;
+    for (const hit of sorted) {
+      const key = hit.term.toLowerCase();
+      const replacement =
+        overrideMap?.get(key) ?? VAGUE_REPLACEMENT_MAP.get(key) ?? "defined";
+      replacedTerms.push(hit.term);
+      next = `${next.slice(0, hit.start)}${replacement}${next.slice(hit.end)}`;
+    }
+    if (next === current) {
+      for (const hit of hits) {
+        const key = hit.term.toLowerCase();
+        const replacement =
+          overrideMap?.get(key) ?? VAGUE_REPLACEMENT_MAP.get(key) ?? "defined";
+        next = replaceTermWholeWord(next, hit.term, replacement);
+      }
+    }
+    current = next;
+  }
+
+  const cleaned = current
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  return {
+    cleaned,
+    replacedTerms: Array.from(new Set(replacedTerms)),
+  };
+}
+
 /**
  * Deterministically replaces every vagueness-lexicon term and placeholder stub
  * with measurable, zero-vague phrasing so `lintBriefText(cleaned).length === 0`.

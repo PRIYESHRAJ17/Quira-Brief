@@ -8,7 +8,7 @@ import {
   type PipelineStageId,
   type SseStageEvent,
 } from "@/lib/ai";
-import { scrubVaguePhrases } from "@/lib/compiler";
+import { scrubVaguePhrases, scrubVaguePhrasesForDimension } from "@/lib/compiler";
 import {
   DIMENSION_LABELS,
   appendVersionSnapshot,
@@ -830,7 +830,7 @@ export function useBriefWorkbench() {
         for (const [rawDim, rawVal] of Object.entries(s.briefEdits)) {
           const dim = rawDim as BriefDimension;
           if (!rawVal || !rawVal.trim()) continue;
-          const res = scrubVaguePhrases(rawVal);
+          const res = scrubVaguePhrasesForDimension(rawVal, dim);
           if (res.cleaned !== rawVal.trim() || res.replacedTerms.length > 0) {
             nextEdits[dim] = res.cleaned;
             totalReplaced += res.replacedTerms.length;
@@ -842,9 +842,9 @@ export function useBriefWorkbench() {
         const nextClaims: VerifiedClaim[] = [];
         for (const c of s.claims) {
           if (c.status === "confirmed" && c.provenance === "human") {
-            const stRes = scrubVaguePhrases(c.statement);
-            const noteRes = scrubVaguePhrases(c.humanNote);
-            const titleRes = scrubVaguePhrases(c.title);
+            const stRes = scrubVaguePhrasesForDimension(c.statement, c.dim);
+            const noteRes = scrubVaguePhrasesForDimension(c.humanNote, c.dim);
+            const titleRes = scrubVaguePhrasesForDimension(c.title, c.dim);
             const nextTitle =
               titleRes.replacedTerms.length > 0
                 ? `Grill-Me · ${DIMENSION_LABELS[c.dim]}`

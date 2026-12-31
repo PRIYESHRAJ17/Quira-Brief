@@ -12,14 +12,32 @@ export interface PromptVariable {
   required: boolean;
 }
 
-const VARIABLE_TOKEN_REGEX = /\{\{([A-Z0-9_]{2,48})\}\}(?:\s*\/\*\s*TBC\s*\*\/)?/g;
+const VARIABLE_TOKEN_REGEX = /\{\{([A-Z0-9_]{2,64})\}\}(?:\s*\/\*\s*TBC\s*\*\/)?/g;
 
-function toVarKey(raw: string): string {
-  return raw
+/**
+ * Converts text into a clean UPPER_SNAKE variable key truncated strictly on
+ * word boundaries (NEVER mid-word like `RESOLVE_LAUNCH_DEADLINE_CONTRA`).
+ */
+function toVarKey(raw: string, maxLen = 28): string {
+  const parts = raw
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .slice(0, 32);
+    .split("_")
+    .filter(Boolean);
+  const out: string[] = [];
+  let len = 0;
+  for (const part of parts) {
+    const nextLen = len + (out.length > 0 ? 1 : 0) + part.length;
+    if (out.length > 0 && nextLen > maxLen) break;
+    if (out.length === 0 && part.length > maxLen) {
+      out.push(part.slice(0, maxLen));
+      break;
+    }
+    out.push(part);
+    len = nextLen;
+  }
+  return out.join("_");
 }
 
 /**
@@ -57,7 +75,7 @@ export function extractPromptVariables(
 
   for (const cf of session.conflicts) {
     if (!cf.resolved) {
-      const key = `RESOLVE_${toVarKey(cf.title).slice(0, 22)}`;
+      const key = `RESOLVE_${toVarKey(cf.title, 22)}`;
       push({
         key,
         label: `Conflict: ${cf.title}`,
@@ -72,7 +90,7 @@ export function extractPromptVariables(
 
   for (const trap of session.dependencyTraps) {
     if (!trap.resolved) {
-      const key = `DECISION_${toVarKey(trap.label).slice(0, 20)}`;
+      const key = `DECISION_${toVarKey(trap.label, 20)}`;
       push({
         key,
         label: `Trap: ${trap.label}`,

@@ -18,6 +18,38 @@ export interface WizardOptionSpec {
   guidanceText: string;
 }
 
+export interface WizardExampleContext {
+  domain?: string;
+  codingDomain?: boolean;
+  sampleItem?: string;
+  hasPayments?: boolean;
+  hasAuth?: boolean;
+  targetId?: string;
+}
+
+export function buildDomainDerivedExamplesBlock(ctx?: WizardExampleContext): string {
+  const dom = (ctx?.domain ?? "").toLowerCase();
+  const isNonSoftware =
+    ctx?.codingDomain === false ||
+    /brand\s*&\s*creative|events\s*&\s*operations|offsite|retreat/i.test(dom);
+
+  if (isNonSoftware) {
+    if (/event|offsite|retreat/i.test(dom)) {
+      return `<examples>\nGood row: \`| Venue & catering | Confirmed quote for headcount TBC | Deposit deadline risk | written quote |\`\nBad row (rejected): \`| Venue & catering | Booked at beach resort | All set |\`\n</examples>`;
+    }
+    return `<examples>\nGood row: \`| Brand assets | Final slide count & formats TBC | Revision loop risk | brief quote |\`\nBad row (rejected): \`| Brand assets | Ship logo + deck next week | Done |\`\n</examples>`;
+  }
+
+  if (ctx?.hasPayments) {
+    return `<examples>\nGood row: \`| Checkout flow | Gateway & KYC owner TBC | Launch delay risk | brief quote |\nBad row (rejected): \`| Checkout flow | Wire Stripe live by Friday | Approved |\n</examples>`;
+  }
+  if (ctx?.hasAuth) {
+    return `<examples>\nGood row: \`| Login flow | Auth provider & roles TBC | Session/security risk | brief quote |\nBad row (rejected): \`| Login flow | Use OAuth2 by Friday | Fine |\n</examples>`;
+  }
+  const itemLabel = ctx?.sampleItem?.trim().slice(0, 32) || "Core deliverable";
+  return `<examples>\nGood row: \`| ${itemLabel} | Exact count & owner TBC | Scope creep risk | brief quote |\nBad row (rejected): \`| ${itemLabel} | Ship full version next week | All confirmed |\n</examples>`;
+}
+
 export const WIZARD_OPTIONS: readonly WizardOptionSpec[] = [
   {
     id: "role",
@@ -44,7 +76,7 @@ export const WIZARD_OPTIONS: readonly WizardOptionSpec[] = [
     why: "Uses an Evaluator-Optimizer check without forcing fake `<thinking>` tags on native thinking models.",
     defaultOn: true,
     guidanceText:
-      "Before finalizing, audit your draft internally and emit `<evaluation>PASS | NEEDS_IMPROVEMENT | FAIL</evaluation>` plus concise `<feedback>` listing any unsupported assumption. Do not emit `<thinking>` tags when native adaptive thinking is enabled.",
+      "Before finalizing, audit your draft internally and emit `<evaluation>PASS | NEEDS_IMPROVEMENT | FAIL</evaluation>` plus concise `<feedback>` listing any unsupported assumption.",
   },
   {
     id: "output",
@@ -68,11 +100,11 @@ export const WIZARD_OPTIONS: readonly WizardOptionSpec[] = [
     id: "examples",
     label: "Few-Shot Format Example",
     shortLabel: "Examples",
-    why: "Clarifies exact table/output shape on standard chat; suppressed on Deep Research to avoid biasing retrieval.",
+    why: "Clarifies exact table/output shape derived from the brief's domain; suppressed on Deep Research to avoid biasing retrieval.",
     defaultOn: false,
     suppressedOn: ["deep_research"],
     guidanceText:
-      '<examples>\nGood row: `| Login flow | OAuth provider TBC | High KYC/session risk | [web:1] |`\nBad row (rejected): `| Login flow | Use Auth0 by Friday | Fine |`\n</examples>',
+      '<examples>\nGood row: `| Core deliverable | Exact count & owner TBC | Scope creep risk | brief quote |`\nBad row (rejected): `| Core deliverable | Ship full version next week | All confirmed |`\n</examples>',
   },
 ] as const;
 
@@ -123,14 +155,39 @@ export interface WizardRenderResult {
 }
 
 /**
+ * Checks incompatible Target + Model Family combinations and returns a clear user warning.
+ */
+export function getTargetFamilyCompatibilityWarning(
+  targetId: string | undefined,
+  modelFamily: PromptModelFamily
+): string | null {
+  if (!targetId) return null;
+  if (targetId === "perplexity" && modelFamily === "coding_agent") {
+    return "Incompatible combo: Perplexity Research + Coding Agent — switch to Deep Research family or a repo-config target (CLAUDE.md / Cursor .mdc / AGENTS.md).";
+  }
+  if (
+    (targetId === "cursor" || targetId === "claude-code" || targetId === "codex-gemini") &&
+    modelFamily === "deep_research"
+  ) {
+    return `Heads-up: ${targetId} is a repo-config target, not a live web-search tool — consider Coding Agent family.`;
+  }
+  return null;
+}
+
+const REPO_CONFIG_TARGETS = new Set(["claude-code", "cursor", "codex-gemini", "antigravity"]);
+
+/**
  * Renders model-family-aware Prompt Improver Wizard guidance.
  * - Suppresses `<examples>` on `deep_research` (emits honest warning).
  * - Drops fluff persona/CoT nagging on `reasoning` models (`o3` / `R1` / Gemini Thinking).
+ * - Drops chat-evaluator boilerplate (`executive verdict`, `<evaluation>PASS|FAIL</evaluation>`) on repo-config files.
+ * - Derives `<examples>` rows dynamically from the brief's real domain & features.
  */
 export function renderWizardAugmentations(
   wizardIds: readonly string[],
   modelFamily: PromptModelFamily,
-  includeExamples: boolean
+  includeExamples: boolean,
+  exampleContext?: WizardExampleContext
 ): WizardRenderResult {
   const familySpec = getModelFamilySpec(modelFamily);
   const selected = new Set<string>(wizardIds);
@@ -139,6 +196,10 @@ export function renderWizardAugmentations(
 
   const warnings: string[] = [];
   let examplesSuppressed = false;
+  const isRepoTarget = Boolean(exampleContext?.targetId && REPO_CONFIG_TARGETS.has(exampleContext.targetId));
+
+  const compatWarn = getTargetFamilyCompatibilityWarning(exampleContext?.targetId, modelFamily);
+  if (compatWarn) warnings.push(compatWarn);
 
   if (familySpec.suppressExamples && selected.has("examples")) {
     selected.delete("examples");
@@ -160,6 +221,26 @@ export function renderWizardAugmentations(
   for (const opt of WIZARD_OPTIONS) {
     if (!selected.has(opt.id)) continue;
 
+    // On repo-config targets (CLAUDE.md / brief.mdc / AGENTS.md / antigravity-task.md), keep files drop-in ready
+    // without chat-evaluator boilerplate ("executive verdict", "<evaluation>PASS|FAIL</evaluation>").
+    if (isRepoTarget && opt.id === "output") {
+      lines.push(
+        `- **Engineering Summary:** Report concise changed files, exact verification command outputs, and open TBC items.`
+      );
+      activeIds.push(opt.id);
+      continue;
+    }
+    if (isRepoTarget && opt.id === "reasoning") {
+      lines.push(
+        `- **Pre-Finish Self-Check:** Verify every change traces to confirmed scope; retract or flag any unverified claim as \`[UNVERIFIED — QUOTE REQUIRED]\`.`
+      );
+      activeIds.push(opt.id);
+      continue;
+    }
+    if (isRepoTarget && opt.id === "role") {
+      continue;
+    }
+
     // On reasoning models, avoid fluff persona framing and CoT nagging
     if (modelFamily === "reasoning" && opt.id === "role") {
       lines.push(
@@ -170,7 +251,7 @@ export function renderWizardAugmentations(
     }
 
     if (opt.id === "examples") {
-      lines.push(opt.guidanceText);
+      lines.push(buildDomainDerivedExamplesBlock(exampleContext));
       activeIds.push(opt.id);
       continue;
     }
@@ -183,8 +264,12 @@ export function renderWizardAugmentations(
     return { markdown: "", activeIds, warnings, examplesSuppressed };
   }
 
+  const heading = isRepoTarget
+    ? "## Repository Engineering Directives"
+    : `## Prompt Improver Directives (${familySpec.label})`;
+
   return {
-    markdown: `## Prompt Improver Directives (${familySpec.label})\n${lines.join("\n")}`,
+    markdown: `${heading}\n${lines.join("\n")}`,
     activeIds,
     warnings,
     examplesSuppressed,

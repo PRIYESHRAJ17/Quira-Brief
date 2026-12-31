@@ -1,4 +1,5 @@
 import { humanizePiiTokens } from "./pii-shield";
+import { lintBriefText } from "./vagueness-scanner";
 import {
   BRIEF_DIMENSIONS,
   DIMENSION_LABELS,
@@ -78,9 +79,30 @@ export function compileBriefArtifacts(session: BriefSession): CompiledArtifacts 
 
   const checklist: DeliverableChecklistItem[] = [];
 
-  // Safe lane: confirmed deliverables/features/DoD items only
+  // Safe lane: confirmed deliverables/features/DoD items only — exclude vague, partial-ownership, or unsplit bundle claims
   for (const c of session.claims) {
     if (c.status === "confirmed") {
+      const hasVagueOrBundle =
+        lintBriefText(c.title).length > 0 ||
+        /\blogin\s*\+\s*payments\b/i.test(`${c.title} ${c.statement}`);
+      const isPartialOwnership = c.dim === "ownership" && Boolean(c.partial);
+      if (hasVagueOrBundle || isPartialOwnership) {
+        const id = `chk-blk-${c.id}`;
+        checklist.push({
+          id,
+          dim: c.dim,
+          label: c.title,
+          lane: "blocked",
+          provenance: c.provenance,
+          evidenceQuote: c.evidence?.quote,
+          reason: hasVagueOrBundle
+            ? "Contains vague wording or unsplit feature bundle — confirm concrete breakdown before scoping."
+            : "Ownership is only partially stated — confirm remaining asset/hosting owners before kickoff.",
+          checked: false,
+          linkedId: c.id,
+        });
+        continue;
+      }
       const id = `chk-safe-${c.id}`;
       checklist.push({
         id,
@@ -113,13 +135,17 @@ export function compileBriefArtifacts(session: BriefSession): CompiledArtifacts 
     }
   }
 
+  const seenBlockedTrapKeys = new Set<string>();
   for (const trap of session.dependencyTraps) {
     if (!trap.resolved) {
+      const key = `${trap.dim}:${trap.evidence.quote.toLowerCase().trim()}`;
+      seenBlockedTrapKeys.add(key);
       const id = `chk-blk-${trap.id}`;
+      const detailRaw = (trap.unsettledDecisions[0] ?? "scope TBC").replace(/^\((.*)\)$/, "$1");
       checklist.push({
         id,
         dim: trap.dim,
-        label: `${trap.label} (${trap.unsettledDecisions[0] ?? "scope TBC"})`,
+        label: `${trap.label} — ${detailRaw}`,
         lane: "blocked",
         provenance: "rule",
         evidenceQuote: trap.evidence.quote,
@@ -132,6 +158,21 @@ export function compileBriefArtifacts(session: BriefSession): CompiledArtifacts 
 
   for (const c of session.claims) {
     if (c.status === "unclear" || c.status === "missing") {
+      // Deduplicate bundle/unclear cards that reference the exact same unresolved scope as an open trap
+      if (c.status === "unclear") {
+        const quoteLower = c.evidence.quote.toLowerCase().trim();
+        const coveredByTrap =
+          seenBlockedTrapKeys.has(`${c.dim}:${quoteLower}`) ||
+          session.dependencyTraps.some(
+            (t) =>
+              !t.resolved &&
+              t.dim === c.dim &&
+              (quoteLower.includes(t.evidence.quote.toLowerCase()) ||
+                t.evidence.quote.toLowerCase().includes(quoteLower)) &&
+              /\b(?:login|payments?|checkout|admin|dashboard)\b/i.test(quoteLower)
+          );
+        if (coveredByTrap) continue;
+      }
       const id = `chk-blk-${c.id}`;
       checklist.push({
         id,
@@ -179,10 +220,15 @@ export function compileBriefArtifacts(session: BriefSession): CompiledArtifacts 
 
   for (const c of session.claims) {
     if (c.status === "missing") {
+      const label = DIMENSION_LABELS[c.dim];
+      const phrase =
+        c.dim === "deliverables"
+          ? "Deliverables excluded from fixed scope until confirmed in writing."
+          : `${label} items excluded from fixed scope until confirmed in writing.`;
       outOfScopeClauses.push({
         id: `oos-${c.id}`,
         dim: c.dim,
-        text: `${DIMENSION_LABELS[c.dim]} deliverables excluded from fixed scope until confirmed in writing.`,
+        text: phrase,
         source: "missing",
         linkedId: c.id,
       });
@@ -291,18 +337,59 @@ export function formatChecklistAsMarkdown(checklist: DeliverableChecklistItem[])
   return lines.join("\n");
 }
 
+export function extractClientNameFromSession(session: BriefSession): string | null {
+  const firstMsg = session.threadMessages[0];
+  if (firstMsg && firstMsg.sender && firstMsg.sender !== "Client Request" && firstMsg.sender !== "Client Email") {
+    const rawSender = firstMsg.sender.trim();
+    // If sender is an email like priya.sharma@novacart.in -> Priya
+    if (rawSender.includes("@")) {
+      const local = rawSender.split("@")[0] ?? "";
+      const firstPart = local.split(/[._-]/)[0] ?? "";
+      if (firstPart.length >= 2 && /^[a-zA-Z]+$/.test(firstPart)) {
+        return firstPart.charAt(0).toUpperCase() + firstPart.slice(1).toLowerCase();
+      }
+    } else {
+      const nameToken = rawSender.split(/\s+/)[0] ?? "";
+      if (nameToken.length >= 2 && /^[a-zA-Z]+$/.test(nameToken)) {
+        return nameToken.charAt(0).toUpperCase() + nameToken.slice(1);
+      }
+    }
+  }
+  const fromMatch = /^From:\s*([^\n<]+)/im.exec(session.rawSource);
+  if (fromMatch?.[1]) {
+    const val = fromMatch[1].trim();
+    if (val.includes("@")) {
+      const local = val.split("@")[0] ?? "";
+      const firstPart = local.split(/[._-]/)[0] ?? "";
+      if (firstPart.length >= 2 && /^[a-zA-Z]+$/.test(firstPart)) {
+        return firstPart.charAt(0).toUpperCase() + firstPart.slice(1).toLowerCase();
+      }
+    } else {
+      const nameToken = val.split(/\s+/)[0] ?? "";
+      if (nameToken.length >= 2 && /^[a-zA-Z]+$/.test(nameToken)) {
+        return nameToken;
+      }
+    }
+  }
+  return null;
+}
+
 export function formatQuestionsForChannel(
   questions: ClientQuestion[],
   channel: QuestionChannel,
-  projectTitle = "your project"
+  projectTitle = "your project",
+  clientName?: string | null
 ): string {
   const active = questions.filter((q) => q.included && !q.answered);
   if (active.length === 0) {
     return "All key scope questions are confirmed — ready to kick off!";
   }
 
+  const safeName = clientName?.trim() ? clientName.trim() : "";
+
   if (channel === "whatsapp") {
-    const header = `Hey! To lock scope cleanly before we start ${projectTitle}, quick replies like "1A, 2B, 3A" work great:`;
+    const greet = safeName ? `Hey ${safeName}!` : "Hey!";
+    const header = `${greet} To lock scope cleanly before we start ${projectTitle}, quick replies like "1A, 2B, 3A" work great:`;
     const body = active
       .map(
         (q, i) =>
@@ -313,22 +400,26 @@ export function formatQuestionsForChannel(
   }
 
   if (channel === "email") {
+    const salutation = safeName ? `Hi ${safeName},` : "Hi team,";
     const subject = `Subject: Quick scope confirmation for ${projectTitle}`;
-    const intro = `Hi,\n\nThanks for sending over the details for ${projectTitle}. Before we lock timelines and begin work, could you reply briefly (e.g. "1A, 2B") to confirm the points below?\n`;
+    const intro = `${salutation}\n\nThanks for sending over the details for ${projectTitle}. Before we lock timelines and begin work, could you reply briefly (e.g. "1A, 2B") to confirm the points below?\n`;
     const body = active
       .map(
         (q, i) =>
           `${i + 1}. ${q.question}\n   a) ${q.options[0]}\n   b) ${q.options[1]}\n   c) ${q.options[2]}`
       )
       .join("\n\n");
-    return `${subject}\n\n${intro}\n${body}\n\nOnce confirmed, we'll send the finalized brief and schedule.\n\nBest regards,`;
+    return `${subject}\n\n${intro}\n${body}\n\nOnce confirmed, we'll send the finalized brief and schedule.\n\nBest regards,\nThe Delivery Team`;
   }
 
-  // Markdown bullets
-  return active
+  // Markdown bullets with clean intro/outro framing
+  const mdIntro = `### Scope Confirmation — ${projectTitle}\n\nPlease reply with your preferred option for each open item below (e.g. \`1A, 2B\`):`;
+  const mdBody = active
     .map(
       (q, i) =>
         `${i + 1}. **[${q.priority.toUpperCase()}]** ${q.question}\n   - (a) ${q.options[0]}\n   - (b) ${q.options[1]}\n   - (c) ${q.options[2]}`
     )
     .join("\n");
+  const mdOutro = `\nOnce confirmed, we will lock the finalized brief and milestone dates.`;
+  return `${mdIntro}\n\n${mdBody}\n${mdOutro}`;
 }

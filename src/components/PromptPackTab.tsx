@@ -1139,7 +1139,10 @@ export function PromptPackTab({
       },
       {
         id: "compiled_vs_opt",
-        label: "Compiled vs AI-Optimized",
+        label:
+          optimizedState?.engine === "cloud"
+            ? "Compiled vs AI-Optimized"
+            : "Compiled vs Local-Optimized",
         disabled: !(isOptimizedFresh && optimizedState),
         left: {
           id: "comp",
@@ -1151,7 +1154,7 @@ export function PromptPackTab({
         },
         right: {
           id: "opt",
-          label: optimizedState?.engine === "cloud" ? "AI-Optimized" : "Meta-Optimized",
+          label: optimizedState?.engine === "cloud" ? "AI-Optimized" : "Local-Optimized",
           subtitle: optimizedState?.modelUsed ?? "Run Optimize first",
           content: isOptimizedFresh && displayOptimizedPrompt ? displayOptimizedPrompt : compiled.content,
           score:
@@ -1317,6 +1320,14 @@ export function PromptPackTab({
               );
             })}
           </div>
+          {compiled.wizardWarnings.some((w) => /incompatible|not a live web-search/i.test(w)) && (
+            <div className="mt-2 flex items-start gap-2 border border-[var(--acc)] bg-[rgba(255,61,0,0.06)] px-3 py-1.5 font-mono text-[10px] text-[var(--acc)]">
+              <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+              <span>
+                {compiled.wizardWarnings.find((w) => /incompatible|not a live web-search/i.test(w))}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Mode + Granular Toggles */}
@@ -1465,6 +1476,7 @@ export function PromptPackTab({
           naivePrompt={naivePrompt}
           compiledPrompt={compiled.content}
           optimizedPrompt={isOptimizedFresh && displayOptimizedPrompt ? displayOptimizedPrompt : null}
+          optimizedEngine={isOptimizedFresh && optimizedState ? optimizedState.engine : null}
           naiveScore={naiveScore}
           compiledScore={compiled.quality.totalScore}
           optimizedScore={

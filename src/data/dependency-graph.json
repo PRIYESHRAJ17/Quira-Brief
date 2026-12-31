@@ -36,7 +36,7 @@
     "clientMayExpect": "Full SaaS console with charts, role permissions, exports, and email triggers",
     "reworkRisk": "High — often doubles total project build time",
     "questionPrompt": "Who uses the admin/dashboard, and which exact actions must it support?",
-    "quickOptions": ["Read-only summary view", "Basic CRUD table + CSV export", "Full role-based management console"]
+    "quickOptions": ["Read-only KPI summary view", "Admin table + CSV export", "Role-based management console"]
   },
   {
     "id": "ecommerce",
@@ -101,12 +101,12 @@
     "clientMayExpect": "Store-approved iOS + Android apps with push notifications and offline sync",
     "reworkRisk": "High — app review rejections break tight launch dates",
     "questionPrompt": "Do you need store-published iOS/Android apps, or a responsive web app/PWA?",
-    "quickOptions": ["Responsive web app / PWA first", "Android APK / Play Store only", "Both iOS + Android (longer timeline)"]
+    "quickOptions": ["Web app / PWA first (375px + 1440px)", "Android APK / Play Store only", "Both iOS + Android (longer timeline)"]
   },
   {
     "id": "multilingual",
     "label": "Multi-Language / Localization",
-    "triggers": ["multilingual", "multi-language", "hindi", "regional", "translation", "i18n", "arabic", "rtl"],
+    "triggers": ["multilingual", "multi-language", "hindi", "regional language", "regional languages", "translation", "translations", "i18n", "arabic", "rtl", "localization"],
     "dimension": "constraints",
     "unsettledDecisions": ["Exact target languages list", "Who supplies human-reviewed translations", "RTL layout requirement (e.g. Arabic)", "Localized currency/date formatting"],
     "resolvedHints": ["english only", "translations provided", "en + hi", "ltr only"],
@@ -132,7 +132,7 @@
   {
     "id": "analytics",
     "label": "Analytics & Tracking",
-    "triggers": ["analytics", "tracking", "google analytics", "ga4", "pixel", "conversion tracking"],
+    "triggers": ["analytics", "google analytics", "ga4", "pixel", "conversion tracking", "event tracking", "user tracking", "mixpanel", "posthog", "plausible", "tag manager"],
     "dimension": "definition_of_done",
     "unsettledDecisions": ["Tool choice (GA4 / Plausible / PostHog / Meta Pixel)", "Exact conversion events to track", "Cookie consent / GDPR banner requirement", "Access/ownership of analytics property"],
     "resolvedHints": ["ga4 id", "plausible", "posthog", "no tracking"],
@@ -140,7 +140,7 @@
     "clientMayExpect": "Custom funnel dashboards, UTM attribution, and GDPR cookie banner",
     "reworkRisk": "Medium — compliance and event QA overhead",
     "questionPrompt": "Which analytics tool and key conversion events must be tracked at launch?",
-    "quickOptions": ["Basic GA4 / Plausible pageviews", "GA4 + 3–5 custom events", "No analytics needed in v1"]
+    "quickOptions": ["GA4 / Plausible pageviews only", "GA4 + 3–5 custom events", "No analytics needed in v1"]
   },
   {
     "id": "subscriptions",
@@ -166,7 +166,7 @@
     "clientMayExpect": "Custom Slack/WhatsApp-style real-time chat with files, typing indicators, and search",
     "reworkRisk": "High — real-time sync and moderation are deep subsystems",
     "questionPrompt": "Will a WhatsApp link or embedded Crisp widget work, or do you need custom chat?",
-    "quickOptions": ["WhatsApp link / Crisp widget", "Simple contact/inquiry thread", "Custom real-time chat (Phase 2)"]
+    "quickOptions": ["WhatsApp link / Crisp widget", "Asynchronous inquiry thread", "Real-time chat (Phase 2)"]
   },
   {
     "id": "seo",
@@ -192,6 +192,45 @@
     "clientMayExpect": "Lossless migration of messy historical data and full redirect mapping",
     "reworkRisk": "High — messy legacy data stalls launches",
     "questionPrompt": "Is existing data/content being migrated? If yes, share format and row count.",
-    "quickOptions": ["Fresh launch (no migration)", "Clean CSV import (<1,000 rows)", "Full legacy DB migration + redirects"]
+    "quickOptions": ["New empty launch (no migration)", "Verified CSV import (<1,000 rows)", "Full legacy DB migration + redirects"]
+  },
+  {
+    "id": "hipaa_compliance",
+    "label": "HIPAA / Healthcare Compliance",
+    "triggers": ["hipaa", "baa", "phi", "protected health", "ehr", "emr", "telemedicine", "patient records"],
+    "dimension": "constraints",
+    "unsettledDecisions": ["Signed Business Associate Agreement (BAA) with cloud vendors", "PHI encryption at rest/in transit & audit logs", "Data retention, breach response & access controls", "Compliance legal review & pen-test budget"],
+    "resolvedHints": ["baa signed", "hipaa compliant host", "de-identified", "no phi", "no patient data"],
+    "builderReads": "Standard HTTPS + database auth",
+    "clientMayExpect": "Full HIPAA-compliant infra with signed BAAs, audit trails, and legal sign-off",
+    "reworkRisk": "Critical — non-compliant handling carries severe legal liability and delays launch",
+    "questionPrompt": "Which cloud vendors sign the BAA, and is formal HIPAA compliance audit inside v1 scope?",
+    "quickOptions": ["Non-PHI / de-identified data only in v1", "BAA-eligible host + audit logging (Phase 1)", "Full HIPAA audit + pen-test (separate quote)"]
+  },
+  {
+    "id": "enterprise_sso",
+    "label": "Enterprise SSO (SAML / OIDC)",
+    "triggers": ["saml", "oidc", "sso", "single sign-on", "okta", "azure ad", "entra id", "scim"],
+    "dimension": "features",
+    "unsettledDecisions": ["IdP protocol (SAML 2.0 vs OIDC) & target providers (Okta/Entra)", "SCIM directory provisioning & group-to-role mapping", "SP-initiated vs IdP-initiated login & fallback admin login", "Managed broker cost (WorkOS / Auth0 / Clerk) & who pays"],
+    "resolvedHints": ["workos", "auth0 enterprise", "idp metadata provided", "saml metadata", "no sso"],
+    "builderReads": "Standard OAuth social login button",
+    "clientMayExpect": "Multi-tenant SAML/OIDC + SCIM sync across customer IdPs with JIT provisioning",
+    "reworkRisk": "High — enterprise SSO metadata debugging and multi-tenant isolation add weeks",
+    "questionPrompt": "Which identity provider(s) and broker (e.g. WorkOS/Auth0) are required for SSO in v1?",
+    "quickOptions": ["Single OIDC provider (e.g. Google/Entra)", "Managed broker (WorkOS/Auth0, client pays)", "SAML + SCIM multi-tenant (Phase 2)"]
+  },
+  {
+    "id": "split_payments",
+    "label": "Marketplace Split Payments",
+    "triggers": ["razorpay route", "split payment", "split payments", "stripe connect", "marketplace payout", "escrow", "vendor payout", "sub-merchant", "multi-vendor payout"],
+    "dimension": "features",
+    "unsettledDecisions": ["Commission fee split & TDS/GST deduction rules", "Linked-account / sub-merchant KYC approval timeline", "Settlement hold period, refunds & chargeback liability", "Reconciliation ledger & payout failure retries"],
+    "resolvedHints": ["commission rate", "settlement cycle", "linked account kyc", "payout schedule", "single merchant"],
+    "builderReads": "Direct checkout into one merchant account",
+    "clientMayExpect": "Automated multi-vendor splits, vendor KYC onboarding, GST/TDS deductions, and instant refunds",
+    "reworkRisk": "High — marketplace payout approvals and refund clawbacks stall production launch",
+    "questionPrompt": "What commission split, vendor KYC workflow, and refund/chargeback rules govern payouts?",
+    "quickOptions": ["Single merchant + manual vendor payouts (v1)", "Razorpay Route / Stripe Connect (client KYC)", "Full escrow + GST/TDS ledger (separate phase)"]
   }
 ]

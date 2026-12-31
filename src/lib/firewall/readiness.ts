@@ -145,6 +145,8 @@ export function computeReadiness(
     capNote = " (capped ≤ 79 traps)";
   }
 
+  const hasMissingDim = dimensions.some((d) => d.state === "missing");
+
   let verdict: KickoffVerdict = "DO_NOT_START";
   let verdictLabel = "DO NOT START";
   if (unresolvedConflicts >= 1 || score < 50) {
@@ -163,6 +165,10 @@ export function computeReadiness(
   } else if (unresolvedTraps > 0) {
     verdict = "PROCEED_WITH_CAUTION";
     verdictLabel = `PROCEED WITH CAUTION · ${unresolvedTraps} TRAP${unresolvedTraps > 1 ? "S" : ""}`;
+  } else if (hasMissingDim) {
+    const missingCount = dimensions.filter((d) => d.state === "missing").length;
+    verdict = "PROCEED_WITH_CAUTION";
+    verdictLabel = `PENDING TBC · ${missingCount} OPEN`;
   } else if (score < 80) {
     verdict = "PROCEED_WITH_CAUTION";
     verdictLabel = "PROCEED WITH CAUTION";

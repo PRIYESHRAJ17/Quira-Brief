@@ -36,15 +36,16 @@ export function getIsoDateUtc(now: Date = new Date()): string {
  * so `npm run typecheck/test/build` is NEVER emitted for non-coding briefs.
  */
 export function isCodingDomain(domain: string, contextText = ""): boolean {
-  const combined = `${domain} ${contextText}`.toLowerCase();
+  const domLower = domain.toLowerCase();
   if (
-    /\b(copywriting|brand identity|logo design|graphic design|video editing|photography|event planning|social media campaign|content strategy|legal contract|hr policy|sales deck|pitch deck|marketing campaign|newsletter|pr strategy)\b/i.test(
-      domain.toLowerCase()
+    /\b(brand\s*&\s*creative|events\s*&\s*operations|copywriting|brand identity|logo design|graphic design|video editing|photography|event planning|offsite|retreat|social media campaign|content strategy|legal contract|hr policy|sales deck|pitch deck|marketing campaign|newsletter|pr strategy)\b/i.test(
+      domLower
     )
   ) {
     return false;
   }
-  return /\b(web|website|app|software|saas|api|backend|frontend|mobile|ios|android|next\.?js|react|node|python|typescript|dashboard|portal|e-?commerce|storefront|marketplace|shopify|stripe|razorpay|database|cli|code|plugin|extension|cms|platform|full-?stack|engineering|devops)\b/i.test(
+  const combined = `${domain} ${contextText}`.toLowerCase();
+  return /\b(web|website|app|software|saas|api|backend|frontend|mobile|ios|android|next\.?js|react|node|python|typescript|dashboard|portal|e-?commerce|storefront|marketplace|shopify|stripe|razorpay|database|cli|code|plugin|extension|cms|platform|full-?stack|engineering|devops|webhook|microservice)\b/i.test(
     combined
   );
 }
@@ -113,8 +114,8 @@ export function buildSearchVocabulary(session: BriefSession): string[] {
 }
 
 /**
- * Sanitizes any search query into plain 2-5 keywords:
- * explicitly strips quotes, boolean operators (AND/OR/NOT), parentheses, and punctuation.
+ * Sanitizes any search query into plain 2-5 complete keywords (never truncating mid-phrase
+ * like "...architecture best"): strips quotes, boolean operators, and trailing hanging adjectives.
  */
 export function sanitizePlainKeywordQuery(raw: string): string {
   const cleaned = raw
@@ -123,8 +124,29 @@ export function sanitizePlainKeywordQuery(raw: string): string {
     .replace(/\s+/g, " ")
     .trim();
   const words = cleaned.split(" ").filter((w) => w.length > 1);
-  if (words.length <= 5) return words.join(" ");
-  return words.slice(0, 5).join(" ");
+  let out = words.length <= 5 ? words : words.slice(0, 5);
+  // Drop dangling modifier at the end when truncated (e.g. "best" without "practices")
+  const DANGLING_END = new Set(["best", "official", "common", "with", "for", "and", "or", "the", "of", "in", "on", "to"]);
+  while (out.length > 2 && DANGLING_END.has(out[out.length - 1]!.toLowerCase())) {
+    out = out.slice(0, -1);
+  }
+  return out.join(" ");
+}
+
+/**
+ * Checks whether a payment keyword appears in a non-negated context so
+ * "no payments" briefs NEVER generate "PCI KYC compliance" research queries.
+ */
+function hasNonNegatedPayment(text: string): boolean {
+  const rx = /\b(?:stripe|razorpay|paypal|cashfree|payments?|checkout|upi|billing)\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(text)) !== null) {
+    const before = text.slice(Math.max(0, m.index - 40), m.index);
+    if (!/\b(?:no|not|without|exclude|excluding|skip|zero)\b[\w\s,/-]{0,20}$/i.test(before)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -133,34 +155,44 @@ export function sanitizePlainKeywordQuery(raw: string): string {
  */
 export function decomposeSearchQueries(session: BriefSession): DecomposedQuery[] {
   const vocab = buildSearchVocabulary(session);
-  const coreDomain = sanitizePlainKeywordQuery(session.detectedDomain) || "software project";
+  const coreDomain = sanitizePlainKeywordQuery(session.detectedDomain) || "project scope";
+  const coding = isCodingDomain(session.detectedDomain, session.maskedSource);
   const primaryTech =
     vocab.find(
       (v) =>
         v !== session.detectedDomain &&
         !/scope specification|acceptance criteria|risk mitigation/i.test(v)
     ) ?? coreDomain;
+  // Compact tech token (max 2 words) so 5-word queries never chop "best practices" in half!
+  const shortTech = primaryTech.split(/\s+/).slice(0, 2).join(" ");
 
-  const hasPayment = /stripe|razorpay|payment|checkout/i.test(vocab.join(" ") + " " + session.maskedSource);
-  const hasAuth = /auth|login|oauth|rbac|sso|account/i.test(
-    session.dependencyTraps.map((t) => t.label).join(" ") + " " + session.maskedSource
-  );
+  const hasPayment =
+    session.dependencyTraps.some((t) => t.ruleId === "payments" || t.ruleId === "split_payments") ||
+    hasNonNegatedPayment(session.maskedSource);
+  const hasAuth =
+    session.dependencyTraps.some((t) => t.ruleId === "auth" || t.ruleId === "enterprise_sso") ||
+    (/\b(?:oauth|rbac|sso|saml|oidc)\b/i.test(session.maskedSource) &&
+      !/\bno\s+(?:login|auth|accounts?)\b/i.test(session.maskedSource));
   const openTrap = session.dependencyTraps.find((t) => !t.resolved);
 
-  const archQuery = sanitizePlainKeywordQuery(`${primaryTech} architecture best practices`);
+  const archQuery = coding
+    ? sanitizePlainKeywordQuery(`${shortTech} best practices`)
+    : sanitizePlainKeywordQuery(`${shortTech} planning checklist`);
   const complianceQuery = hasPayment
-    ? sanitizePlainKeywordQuery(`${primaryTech} PCI KYC compliance`)
+    ? sanitizePlainKeywordQuery(`${shortTech} PCI KYC compliance`)
     : hasAuth
-      ? sanitizePlainKeywordQuery(`${primaryTech} authentication security guide`)
-      : sanitizePlainKeywordQuery(`${coreDomain} security privacy checklist`);
-  const pricingQuery = sanitizePlainKeywordQuery(`${primaryTech} official pricing limits`);
+      ? sanitizePlainKeywordQuery(`${shortTech} auth security guide`)
+      : coding
+        ? sanitizePlainKeywordQuery(`${shortTech} security privacy guide`)
+        : sanitizePlainKeywordQuery(`${shortTech} contracts compliance checklist`);
+  const pricingQuery = sanitizePlainKeywordQuery(`${shortTech} pricing benchmarks`);
   const risksQuery = openTrap
-    ? sanitizePlainKeywordQuery(`${openTrap.label} common pitfalls`)
-    : sanitizePlainKeywordQuery(`${coreDomain} scope failure risks`);
+    ? sanitizePlainKeywordQuery(`${openTrap.label.split(" ").slice(0, 2).join(" ")} pitfalls`)
+    : sanitizePlainKeywordQuery(`${shortTech} delivery risks`);
 
   return [
-    { angle: "architecture", label: "Architecture", query: archQuery },
-    { angle: "compliance", label: "Compliance & Auth", query: complianceQuery },
+    { angle: "architecture", label: coding ? "Architecture" : "Scope & Structure", query: archQuery },
+    { angle: "compliance", label: hasPayment || hasAuth ? "Compliance & Auth" : "Policy & Checklist", query: complianceQuery },
     { angle: "pricing", label: "Pricing & Limits", query: pricingQuery },
     { angle: "risks", label: "Pitfalls & Risks", query: risksQuery },
   ];
