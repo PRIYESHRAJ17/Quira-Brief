@@ -247,9 +247,6 @@ export default function HomePage() {
                 </div>
 
                 <div className="lg:col-span-7">
-                  <h1 className="sr-only">
-                    {wb.activeSession.title} — Quira Brief Workbench ({wb.activeSession.readiness.score}/100)
-                  </h1>
                   <div className="relative mb-5">
                     <div
                       role="tablist"

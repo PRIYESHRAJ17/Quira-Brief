@@ -250,7 +250,7 @@ export function PromptHistoryHealth({
                   ))}
                   <tr className="border-t border-[var(--line)] bg-[var(--bg)]">
                     <td className="num py-1.5 pr-2 whitespace-nowrap text-[var(--ink-2)]">T7</td>
-                    <td className="py-1.5 pr-2 break-all text-[var(--ink)] sm:break-normal">local:deterministic-ts</td>
+                    <td className="max-w-[170px] truncate py-1.5 pr-2 text-[var(--ink)] sm:max-w-none">local:deterministic-ts</td>
                     <td className="num hidden py-1.5 pr-2 whitespace-nowrap text-[var(--ink-2)] sm:table-cell">∞ / 0</td>
                     <td className="num hidden py-1.5 pr-2 whitespace-nowrap text-[var(--ink-2)] sm:table-cell">&lt;15ms</td>
                     <td className="py-1.5 whitespace-nowrap uppercase text-[var(--ok)]">Ready</td>
