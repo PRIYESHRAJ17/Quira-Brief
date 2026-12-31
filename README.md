@@ -6,7 +6,16 @@ Built by **Team Knight Rebels** (*Priyesh Raj & Shyam Swaroop N · DSATM*) for *
 
 - **Live Demo:** [https://quira-brief.vercel.app](https://quira-brief.vercel.app)
 - **GitHub Repository:** [https://github.com/PRIYESHRAJ17/Quira-Brief](https://github.com/PRIYESHRAJ17/Quira-Brief)
+- **2-Min Walkthrough Video:** [Watch `demo/quira-brief-demo.mp4`](demo/quira-brief-demo.mp4)
 - **No login required** · **Local-first IndexedDB storage** · **Client-side PII Shield** · **Works offline via deterministic TS engine (`<15 ms`)**
+
+---
+
+## 2-Minute Product Walkthrough
+
+[![Quira Brief — 2-Minute Launch Video](demo/quira-brief-demo.jpg)](demo/quira-brief-demo.mp4)
+
+> Click the poster above to open the narrated 1080p walkthrough (`demo/quira-brief-demo.mp4`, 2:00). Share copy lives in [`demo/share-copy.txt`](demo/share-copy.txt).
 
 ---
 

@@ -1,0 +1,6 @@
+Most software projects don't fail in code — they fail in the very first message.
+
+Quira Brief is a zero-invention project brief compiler: paste any email, WhatsApp chat, or Slack thread and get verbatim [start:end] quote tracing, local PII shielding, contradiction & hidden-trap triage, crisp client questions, and a 7-tier Prompt Lab backed by a <15ms local engine.
+
+No login. No silent assumptions. Live now at https://quira-brief.vercel.app
+Built by Team Knight Rebels for CodePulse 48.
